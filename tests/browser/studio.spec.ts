@@ -107,7 +107,13 @@ test('plays and mixes imported media and highlights timed words', async ({ page 
   expect(await audio.evaluate(element => (element as HTMLMediaElement).currentTime)).toBe(paused)
 })
 
-test('focuses search over the official cover and never inserts a provider widget', async ({ page }) => {
+test('focuses search over the official cover and plays from the dock without uploading', async ({ page }) => {
+  await page.route('https://lrclib.net/api/v2/search?**', route => route.fulfill({
+    json: [{ id: 2656696, trackName: 'NEEDED', artistName: 'LUCKI & F1LTHY', albumName: 'WAKE UP LUCKI', duration: 125,
+      instrumental: false, hasSyncedLyrics: true, hasPlainLyrics: true }],
+    headers: { 'access-control-allow-origin': '*' },
+  }))
+  await page.route('https://embed.music.apple.com/**', route => route.fulfill({ body: 'Official audio widget' }))
   await page.goto('./')
   const art = page.locator('.art-cover')
   await expect(art).toHaveAttribute('src', /mzstatic\.com.*194690696541_cover/)
@@ -123,9 +129,48 @@ test('focuses search over the official cover and never inserts a provider widget
   await expect(search).toHaveAttribute('aria-expanded', 'false')
   await expect.poll(dim).toBe('0')
   await expect.poll(glow).toBe('0')
-  await page.getByRole('button', { name: 'Load audio or video' }).click()
-  await expect(page.getByRole('checkbox', { name: /Use the title and cover for NEEDED/ })).toBeChecked()
-  await expect(page.locator('iframe')).toHaveCount(0)
+  await expect(page.getByText('Timed lyrics found')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Lyrics on Apple Music' })).toHaveAttribute('href', /1597214228/)
+  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await expect(page.locator('.player-dock iframe')).toHaveAttribute('src', /embed\.music\.apple\.com.*1597214228/)
+  await expect(page.locator('.media-stage iframe')).toHaveCount(0)
+  await expect(page.getByRole('dialog', { name: 'Import local media' })).toBeHidden()
+  await page.getByRole('button', { name: 'Close provider player' }).click()
+  await expect(page.locator('.player-dock iframe')).toHaveCount(0)
+})
+
+test('looks up lyrics when a song from the public Apple catalog is selected', async ({ page }) => {
+  await page.route('https://itunes.apple.com/search?**', route => route.fulfill({
+    json: { results: [{ kind: 'song', trackId: 121, collectionId: 155, trackName: 'Another single',
+      artistName: 'Test artist', collectionName: 'Test album', trackTimeMillis: 183000,
+      trackViewUrl: 'https://music.apple.com/us/album/test-album/155?i=121' }] },
+    headers: { 'access-control-allow-origin': '*' },
+  }))
+  await page.route('https://itunes.apple.com/lookup?**', route => route.fulfill({
+    json: { results: [{ kind: 'song', trackId: 122, collectionId: 155, trackName: 'Test recording',
+      artistName: 'Test artist', collectionName: 'Test album', trackTimeMillis: 183000,
+      trackViewUrl: 'https://music.apple.com/us/album/test-album/155?i=122' }] },
+    headers: { 'access-control-allow-origin': '*' },
+  }))
+  await page.route('https://lrclib.net/api/v2/search?**', route => route.fulfill({
+    json: [{ id: 11, trackName: 'Test recording', artistName: 'Test artist', albumName: 'Test album', duration: 183,
+      instrumental: false, hasSyncedLyrics: true, hasPlainLyrics: true }],
+    headers: { 'access-control-allow-origin': '*' },
+  }))
+  await page.route('https://embed.music.apple.com/**', route => route.fulfill({ body: 'Official audio widget' }))
+  await page.goto('./')
+  await page.getByRole('combobox', { name: 'Music provider' }).selectOption('apple')
+  await page.getByRole('searchbox').fill('Test recording Test artist')
+  const result = page.waitForRequest(request => {
+    const url = new URL(request.url())
+    return url.hostname === 'lrclib.net' && url.searchParams.get('track_name') === 'Test recording'
+  })
+  await page.getByRole('button', { name: /Test recording Test artist/i }).click()
+  await result
+  await expect(page.getByText('Timed lyrics found')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Lyrics on Apple Music' })).toHaveAttribute('href', /i=122/)
+  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await expect(page.locator('.player-dock iframe')).toHaveAttribute('src', /embed\.music\.apple\.com\/us\/album\/155\?i=122/)
 })
 
 test('renders a native viewport-filling video, timed lyrics, and both 3D modes', async ({ page }) => {
@@ -150,7 +195,8 @@ test('renders a native viewport-filling video, timed lyrics, and both 3D modes',
     stream.getTracks().forEach(track => track.stop())
     return Array.from(new Uint8Array(await blob.arrayBuffer()))
   })
-  await page.getByRole('button', { name: 'Load audio or video' }).click()
+  await page.getByRole('button', { name: 'Import local media' }).click()
+  await page.getByRole('checkbox', { name: /Use the title and cover for NEEDED/ }).check()
   await page.getByLabel('Audio or video', { exact: true }).setInputFiles({ name: 'test.webm', mimeType: 'video/webm', buffer: Buffer.from(bytes) })
   await page.getByLabel('Or paste lyrics').fill('[00:00.00]A timed line over the video')
   await page.getByRole('button', { name: 'Load local media' }).click()

@@ -1,5 +1,5 @@
 import { useId, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
-import { Disc3, ExternalLink, FastForward, Pause, Play, Rewind, SlidersHorizontal, Upload, Volume2 } from 'lucide-react'
+import { Disc3, ExternalLink, FastForward, Pause, Play, Rewind, SlidersHorizontal, Volume2 } from 'lucide-react'
 import { Spectrum } from './Spectrum'
 
 export function clock(seconds = 0) {
@@ -11,14 +11,14 @@ export interface Band {
   label: string; frequency: string; value: number; set: (value: number) => void
 }
 
-export function PlayerDock({ title, artist, artwork, provider, time, duration, playing, toggle, seek, link, loadMedia, mixer, status, controls }: {
+export function PlayerDock({ title, artist, artwork, provider, time, duration, playing, toggle, seek, link, mixer, status, controls, panel, related }: {
   title: string; artist: string; artwork?: string; provider: ReactNode; time: number; duration: number; playing: boolean
-  toggle?: () => void; seek?: (time: number) => void; link?: string; loadMedia?: () => void
+  toggle?: () => void; seek?: (time: number) => void; link?: string
   mixer: {
     volume?: number; setVolume?: (value: number) => void; bands?: Band[]; message?: string; extra?: ReactNode
     analyser?: RefObject<AnalyserNode | null>; bypass?: boolean; setBypass?: (bypass: boolean) => void; reset?: () => void
   }
-  status?: string; controls?: ReactNode
+  status?: string; controls?: ReactNode; panel?: ReactNode; related?: ReactNode
 }) {
   const [eqOpen, setEqOpen] = useState(false)
   const eqId = useId()
@@ -37,7 +37,8 @@ export function PlayerDock({ title, artist, artwork, provider, time, duration, p
           href={link} target="_blank" rel="noopener"><ExternalLink size={17} /></a>}
         {controls}
       </div>
-      <div className="seek-row">
+      {related}
+      {panel ?? <><div className="seek-row">
         <time>{clock(time)}</time>
         <input type="range" aria-label="Seek" min="0" max={duration || 1} step="0.01" value={time}
           disabled={!seek || !duration} onChange={event => seek?.(event.target.valueAsNumber)}
@@ -46,12 +47,12 @@ export function PlayerDock({ title, artist, artwork, provider, time, duration, p
       </div>
       <div className="transport-buttons">
         <button type="button" className="control-icon" aria-label="Back 10 seconds" disabled={!seek} onClick={() => seek?.(Math.max(0, time - 10))}><Rewind size={21} fill="currentColor" /></button>
-        {toggle ? <button type="button" className="dock-play" aria-label={playing ? 'Pause' : 'Play'} onClick={toggle}>
+        <button type="button" className="dock-play" aria-label={playing ? 'Pause' : 'Play'} disabled={!toggle} onClick={toggle}>
           {playing ? <Pause size={24} fill="currentColor" /> : <Play size={24} fill="currentColor" />}
-        </button> : <button type="button" className="dock-play" aria-label="Load audio or video" title="Load audio or video"
-          disabled={!loadMedia} onClick={loadMedia}><Upload size={22} /></button>}
+        </button>
         <button type="button" className="control-icon" aria-label="Forward 10 seconds" disabled={!seek} onClick={() => seek?.(Math.min(duration, time + 10))}><FastForward size={21} fill="currentColor" /></button>
       </div>
+      </>}
       {status && <p className="dock-status" role="status">{status}</p>}
     </section>
     <div className="eq-slot">

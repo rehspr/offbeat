@@ -1,6 +1,6 @@
 # Offbeat
 
-Offbeat is a single-page music player and kinetic typography studio. **NEEDED** by LUCKI & F1LTHY opens with its official *WAKE UP LUCKI* cover and a link to the official visualizer. Search dims the stage, keeps your query after selection, and uses the provider dropdown to filter the results.
+Offbeat is a single-page music player and kinetic typography studio. **NEEDED** by LUCKI & F1LTHY opens with its official *WAKE UP LUCKI* cover. Select **Play** to open the official Apple Music controls in the bottom dock. Search dims the stage, keeps your query after selection, and uses the provider dropdown to filter the results.
 
 [Open Offbeat](https://rehspr.github.io/offbeat/)
 
@@ -28,16 +28,16 @@ The default path is `/offbeat/` in development and production. Set `OFFBEAT_BASE
 | Provider | Implemented | Configuration |
 | --- | --- | --- |
 | Spotify | Catalog search, track links and ISRC queries | Register `https://rehspr.github.io/offbeat/` exactly as a redirect, set `VITE_SPOTIFY_CLIENT_ID`, and connect an eligible Spotify account using PKCE |
-| Apple Music | Catalog search, track URLs, ISRC queries, and release UPC lookup | An HTTPS token endpoint using an Apple Music developer key, via `VITE_APPLE_TOKEN_URL`. The endpoint returns `{"token":"signed-developer-token"}`. |
+| Apple Music | Public catalog search, official players, and track URLs | Public search works without credentials. Set `VITE_APPLE_TOKEN_URL` to an HTTPS developer-token endpoint for the full catalog API, ISRC queries, and release UPC lookup. |
 | YouTube Music | Music-related YouTube search, artwork and provider links | Set a public referrer-restricted `VITE_YOUTUBE_API_KEY` with YouTube Data API access |
 | SoundCloud | Search, track-link resolution and artwork | An HTTPS SoundCloud search endpoint via `VITE_SOUNDCLOUD_SEARCH_URL`. See the optional integration below. |
 
-The starter index includes a small set of tracks from *WAKE UP LUCKI* and works without provider credentials. Configure the providers in the table to search their live catalogs. Catalog results include the track's artwork where available and link to the original provider for streaming.
+The starter index and public Apple catalog work without provider credentials. Apple Music, Spotify, and eligible SoundCloud recordings have a player in the bottom dock. Apple Music offers a 30-second preview and full playback for signed-in subscribers. For YouTube-only recordings, the Play button opens the official provider page.
 
 ## Lyrics and visualization
 
 Load an audio or video file, or enter a direct HTTPS video URL whose host allows cross-origin playback. Files stay in the browser. Video fills the viewport with lyrics above it. Import LRC, Enhanced LRC, basic TTML or plain text. Use **Time plain lyrics** in **Lyric settings** to set timestamps while listening. The same playback clock drives lyric placement, word emphasis, and the seek bar. **3D** tilts the media plane with pointer movement, and the shuffle control drifts between random angles. System reduced motion disables the drift and tilt.
 
-**EQ** uses a five-band Web Audio filter chain, a live frequency display, volume, and bypass and reset controls. It processes the media playing in Offbeat. Enable `VITE_ENABLE_LRCLIB` only with appropriate display rights. When enabled, the selected track can show verified lyrics on stage, and Offbeat can attach the matching timed file when loading media for that track.
+Offbeat checks LRCLIB for a lyrics match automatically when you choose a catalog track and links to the matching source. Enable `VITE_ENABLE_LRCLIB` only with appropriate display rights. Enabled builds also fetch the matched lyrics text to display on stage. The five-band **EQ** processes native audio and video, while streamed tracks use the provider player's controls.
 
 **Signal / Noise** is still available from the import dialog as the original timed-lyrics example. Regenerate its WAV using `python scripts/make-demo.py`. See [DESIGN.md](DESIGN.md) for the visual system.

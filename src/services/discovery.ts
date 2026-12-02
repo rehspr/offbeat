@@ -53,20 +53,45 @@ export function rank(query: string, tracks: Track[]) {
   return [...tracks].sort((a, b) => rankTrack(b) - rankTrack(a))
 }
 
-const lyricsResponse = z.object({ id: z.number(), trackName: z.string(), artistName: z.string(),
-  albumName: z.string().nullish(), duration: z.number(), instrumental: z.boolean(),
+const lyricMetadata = z.object({ id: z.number().int().positive(), trackName: z.string(), artistName: z.string(),
+  albumName: z.string().nullish(), duration: z.number(), instrumental: z.boolean() })
+const summary = lyricMetadata.extend({ hasPlainLyrics: z.boolean(), hasSyncedLyrics: z.boolean() })
+const lyricsResponse = lyricMetadata.extend({
   plainLyrics: z.string().nullish(), syncedLyrics: z.string().nullish() })
 export const lyricsEnabled = import.meta.env.VITE_ENABLE_LRCLIB === 'true'
+const lyricsHeaders = { headers: { 'Lrclib-Client': 'Offbeat (https://github.com/rehspr/offbeat)' } }
 
-export async function findLyrics(track: Track, signal: AbortSignal) {
-  if (!lyricsEnabled || !track.duration || edition(track)) return undefined
-  const data = await fetchJSON(apiUrl('https://lrclib.net/api/search', {
-    track_name: track.title, artist_name: track.artist,
-  }), signal)
-  const candidates = lyricsResponse.array().parse(data)
-  return candidates.map(row => ({ row, confidence: recordingConfidence(track, {
+export async function findLyricRecord(track: Track, signal: AbortSignal) {
+  if (edition(track)) return undefined
+  const artist = track.artist.split(/\s+(?:&|and|featuring|feat\.?)\s+|,\s*/i)[0]
+  const data = await fetchJSON(apiUrl('https://lrclib.net/api/v2/search', {
+    track_name: track.title.replace(/\s*[([](?:official .*?|visuali[sz]er|lyrics?)[)\]]\s*$/i, ''),
+    artist_name: artist,
+  }), signal, lyricsHeaders)
+  const candidates = summary.array().parse(data)
+  return candidates.map(row => {
+    const confidence = recordingConfidence(track, {
     ...track, isrc: undefined, title: row.trackName, artist: row.artistName,
     album: row.albumName ?? undefined, duration: row.duration, release: undefined, featured: undefined,
-  }) })).filter(item => item.confidence >= 0.88)
-    .sort((a, b) => Number(Boolean(b.row.syncedLyrics)) - Number(Boolean(a.row.syncedLyrics)) || b.confidence - a.confidence)[0]
+    })
+    const agreement = titleCore(track.title) === titleCore(row.trackName)
+      && normalize(track.album) && normalize(track.album) === normalize(row.albumName ?? '')
+      && track.duration && Math.abs(track.duration - row.duration) <= 2
+      && normalize(artist) === normalize(row.artistName)
+    return { row, confidence: Math.max(confidence, agreement ? .89 : 0) }
+  }).filter(({ row, confidence }) => confidence >= .88 && (row.instrumental || row.hasPlainLyrics || row.hasSyncedLyrics))
+    .sort((a, b) => Number(b.row.hasSyncedLyrics) - Number(a.row.hasSyncedLyrics) || b.confidence - a.confidence)[0]
+}
+
+export async function loadLyricRecord(id: number, signal: AbortSignal) {
+  if (!lyricsEnabled) return undefined
+  return lyricsResponse.parse(await fetchJSON('https://lrclib.net/api/get/' + id, signal, lyricsHeaders))
+}
+
+export async function findLyrics(track: Track, signal: AbortSignal) {
+  if (!lyricsEnabled) return undefined
+  const match = await findLyricRecord(track, signal)
+  if (!match) return undefined
+  const row = await loadLyricRecord(match.row.id, signal)
+  return row ? { row, confidence: match.confidence } : undefined
 }

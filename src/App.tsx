@@ -52,9 +52,9 @@ export default function App() {
     setChoice(previous => ({ current, version: previous.version + 1 }))
   }
 
-  function openImport(useCurrent: boolean) {
+  function openImport() {
     setMessage('')
-    setUseTrack(useCurrent)
+    setUseTrack(false)
     imports.current?.showModal()
   }
 
@@ -83,13 +83,13 @@ export default function App() {
           title="Tilt artwork or video with your pointer" onClick={() => setMode(mode === 'pointer' ? 'off' : 'pointer')}>3D</button>
         <button type="button" className="control-icon" aria-label="Randomize 3D view" aria-pressed={mode === 'random'}
           title="Drift between random angles" onClick={() => setMode(mode === 'random' ? 'off' : 'random')}><Shuffle size={18} /></button>
-        <button type="button" className="control-icon" title="Import local media" aria-label="Import local media" onClick={() => openImport(false)}><Upload size={18} /></button>
+        <button type="button" className="control-icon" title="Import local media" aria-label="Import local media" onClick={openImport}><Upload size={18} /></button>
         <button type="button" className="control-icon" title={full ? 'Exit fullscreen' : 'Fullscreen'} aria-label={full ? 'Exit fullscreen' : 'Fullscreen'} onClick={() => void fullscreen()}>
           {full ? <Minimize size={18} /> : <Maximize size={18} />}
         </button>
       </div>
     </header>
-    {selected.kind === 'catalog' ? <CatalogStage key={choice.version} track={selected.track} provider={picker} mode={mode} importTrack={() => openImport(true)} />
+    {selected.kind === 'catalog' ? <CatalogStage key={choice.version} track={selected.track} provider={picker} mode={mode} />
       : <Studio key={choice.version} source={selected.source} lyrics={selected.lyrics} provider={picker} mode={mode} />}
     {message && <p className="app-status" role="status">{message}</p>}
     <dialog className="glass stage-modal" aria-label="Import local media" ref={imports}>

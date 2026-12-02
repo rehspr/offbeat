@@ -232,6 +232,16 @@ input[type=range], input[type=checkbox] { accent-color: #ffe4ed }
 .track-details-check { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: .84rem; min-height: 34px }
 .catalog-words { z-index: 1; width: min(630px, 100%); max-height: min(53svh, 540px); overflow: auto; padding: 20px 26px; background: #0b0815ea; border-radius: 15px }
 .catalog-lyrics { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 14px }
+.catalog-links { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 9px; padding: 7px 1px 0; color: var(--muted); font-size: .74rem }
+.catalog-links a { display: inline-flex; align-items: center; gap: 4px; text-underline-offset: 3px }
+.catalog-player-bar { display: flex; align-items: center; gap: 6px; font-size: .77rem; margin: 2px 0 3px }
+.catalog-player-bar small { flex: 1; color: var(--muted); font-size: .7rem }
+.catalog-player-bar .control-icon { margin-left: auto; min-height: 38px; width: 36px; }
+.catalog-frame { display: block; width: 100%; height: 152px; border: none; border-radius: 10px }
+.catalog-frame-apple { height: 175px }
+.catalog-frame-soundcloud { height: 166px }
+.stage-shell:has(.catalog-player) { grid-template-rows: auto minmax(180px, 1fr) auto }
+.stage-shell:has(.catalog-player) .art-cover { translate: -50% -76%; width: min(64vw, 37svh, 440px) }
 .app-status { position: fixed; z-index: 5; top: 92px; left: 50%; translate: -50% 0; padding: 7px 10px; background: #181320; border-radius: 8px; font-size: .8rem }
 @media (max-width: 760px) {
   .stage-header { grid-template-columns: 1fr auto; gap: 10px 13px; padding: max(13px, env(safe-area-inset-top)) var(--gutter) 9px }
