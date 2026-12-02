@@ -8,13 +8,30 @@ const video = z.object({ id: z.string(), snippet: z.object({
 }), contentDetails: z.object({ duration: z.string() }), status: z.object({ embeddable: z.boolean() }) })
 const root = 'https://www.googleapis.com/youtube/v3/'
 
+export function youtubeId(value: string) {
+  const link = safeUrl(value, ['youtube.com', 'youtu.be'])
+  if (!link) return undefined
+  const url = new URL(link)
+  const id = url.hostname === 'youtu.be' ? url.pathname.split('/')[1]
+    : url.pathname === '/watch' ? url.searchParams.get('v')
+      : url.pathname.match(/^\/(?:embed|shorts|live)\/([^/]+)\/?$/)?.[1]
+  return id && /^[\w-]{11}$/.test(id) ? id : undefined
+}
+
+async function publicVideo(id: string, signal: AbortSignal) {
+  const link = 'https://www.youtube.com/watch?v=' + id
+  const data = z.object({ title: z.string(), author_name: z.string(), thumbnail_url: z.string().optional() })
+    .parse(await fetchJSON(apiUrl('https://www.youtube.com/oembed', { url: link, format: 'json' }), signal))
+  return track('youtube', id, { title: data.title, artist: data.author_name, artwork: data.thumbnail_url, link,
+    embed: 'https://www.youtube-nocookie.com/embed/' + id })
+}
+
 export const youtube: Provider = {
-  id: 'youtube', requirements: 'Requires a YouTube Data API key. Searches music videos and uploads.',
+  id: 'youtube', requirements: 'Paste a YouTube link. Keyword search requires a YouTube Data API key.',
   capabilities: capabilities(Boolean(key), { videos: Boolean(key), embed: Boolean(key) }),
   async search(query, signal) {
-    const link = safeUrl(query, ['youtube.com', 'youtu.be'])
-    const url = link && new URL(link)
-    const direct = url && (url.searchParams.get('v') ?? url.pathname.split('/').at(-1))
+    const direct = youtubeId(query)
+    if (!key) return direct ? [await publicVideo(direct, signal)] : []
     let ids = direct && /^[\w-]{11}$/.test(direct) ? [direct] : []
     if (!ids.length) {
       const data = await fetchJSON(apiUrl(root + 'search', {

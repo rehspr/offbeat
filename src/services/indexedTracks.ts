@@ -6,6 +6,7 @@ const releaseArtwork = 'https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/7b/
 const youtubeRelease = (id: string, title: string, duration: number) => track('youtube', id, {
   title, duration, artist: 'LUCKI & F1LTHY', album: 'WAKE UP LUCKI',
   link: 'https://www.youtube.com/watch?v=' + id,
+  embed: 'https://www.youtube-nocookie.com/embed/' + id,
   artwork: releaseArtwork,
 })
 
@@ -18,6 +19,8 @@ const appleNeeded = track('apple', '1597214228', {
 const catalog = [
   needed,
   youtubeRelease('HWNWQ9iZmh4', '2019', 140),
+  youtubeRelease('yKVjR0YS3Ww', 'WHERE I BE', 132),
+  youtubeRelease('TUsUQbI0gME', 'U.G.K', 136),
   track('spotify', '794Mb38wHT0cH0SxlNuyKD', {
     title: 'WHERE I BE', artist: needed.artist, album: needed.album, duration: 132, artwork: releaseArtwork,
     link: 'https://open.spotify.com/track/794Mb38wHT0cH0SxlNuyKD',

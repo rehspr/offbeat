@@ -107,16 +107,34 @@ test('plays and mixes imported media and highlights timed words', async ({ page 
   expect(await audio.evaluate(element => (element as HTMLMediaElement).currentTime)).toBe(paused)
 })
 
-test('focuses search over the official cover and links to the full video without an embed', async ({ page }) => {
+test('plays the full video in the stage and controls it from the dock in the same tab', async ({ page }) => {
   await page.route('https://lrclib.net/api/v2/search?**', route => route.fulfill({
     json: [{ id: 2656696, trackName: 'NEEDED', artistName: 'LUCKI & F1LTHY', albumName: 'WAKE UP LUCKI', duration: 125,
       instrumental: false, hasSyncedLyrics: true, hasPlainLyrics: true }],
     headers: { 'access-control-allow-origin': '*' },
   }))
+  await page.route('https://www.youtube-nocookie.com/embed/**', route => route.fulfill({ body: 'Video stage' }))
+  await page.route('https://www.youtube.com/iframe_api', route => route.fulfill({
+    contentType: 'application/javascript',
+    body: `window.YT = { Player: class {
+      constructor(frame, { events }) {
+        this.events = events;
+        this.time = 0;
+        queueMicrotask(() => events.onReady({ target: this }));
+      }
+      playVideo() { this.events.onStateChange({ data: 1 }); }
+      pauseVideo() { this.events.onStateChange({ data: 2 }); }
+      getCurrentTime() { return this.time; }
+      getDuration() { return 125; }
+      seekTo(value) { this.time = value; }
+      setVolume() {}
+      destroy() {}
+    }}; window.onYouTubeIframeAPIReady();`,
+  }))
   await page.goto('./')
+  const entry = page.url()
   const art = page.locator('.art-cover')
   await expect(art).toHaveAttribute('src', /mzstatic\.com.*194690696541_cover/)
-  await expect(page.getByRole('link', { name: 'Open original track' })).toHaveAttribute('href', /youtube\.com\/watch\?v=tm6ugJbYZAc/)
   const search = page.getByRole('searchbox')
   await search.fill('needed lucki filthy')
   const dim = () => page.locator('.stage-shell').evaluate(element => getComputedStyle(element, '::after').opacity)
@@ -130,9 +148,21 @@ test('focuses search over the official cover and links to the full video without
   await expect.poll(glow).toBe('0')
   await expect(page.getByText('Timed lyrics found')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Lyrics on Apple Music' })).toHaveAttribute('href', /1597214228/)
-  await expect(page.getByRole('link', { name: 'Watch on YouTube' })).toHaveAttribute('href', /youtube\.com\/watch\?v=tm6ugJbYZAc/)
   await expect(page.locator('iframe')).toHaveCount(0)
   await expect(page.getByRole('dialog', { name: 'Import local media' })).toBeHidden()
+  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await expect(page.locator('.youtube-surface iframe')).toHaveAttribute('src', /embed\/tm6ugJbYZAc/)
+  await expect(page.locator('.player-dock iframe')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible()
+  await expect(page.getByRole('slider', { name: 'Seek' })).toHaveAttribute('max', '125')
+  await page.getByRole('button', { name: 'Forward 10 seconds' }).click()
+  await expect(page.getByRole('slider', { name: 'Seek' })).toHaveValue('10')
+  await page.getByRole('button', { name: 'Pause', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Artwork', exact: true }).click()
+  await expect(page.locator('iframe')).toHaveCount(0)
+  await expect(art).toBeVisible()
+  await expect(page).toHaveURL(entry)
 })
 
 test('looks up lyrics when a song from the public Apple catalog is selected', async ({ page }) => {
@@ -164,8 +194,23 @@ test('looks up lyrics when a song from the public Apple catalog is selected', as
   await result
   await expect(page.getByText('Timed lyrics found')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Lyrics on Apple Music' })).toHaveAttribute('href', /i=122/)
-  await expect(page.getByRole('link', { name: 'Open on Apple Music' })).toHaveAttribute('href', /i=122/)
+  await expect(page.getByText('Paste a YouTube link to play a video here.')).toBeVisible()
   await expect(page.locator('iframe')).toHaveCount(0)
+})
+
+test('resolves a pasted YouTube link without a provider key', async ({ page }) => {
+  await page.route('https://www.youtube.com/oembed?**', route => route.fulfill({
+    json: { title: 'Test video', author_name: 'Test artist' },
+    headers: { 'access-control-allow-origin': '*' },
+  }))
+  await page.route('https://www.youtube-nocookie.com/embed/**', route => route.fulfill({ body: 'Video stage' }))
+  await page.route('https://www.youtube.com/iframe_api', route => route.abort())
+  await page.goto('./')
+  await page.getByRole('combobox', { name: 'Music provider' }).selectOption('youtube')
+  await page.getByRole('searchbox').fill('https://youtu.be/rJHwVNmZdnA')
+  await page.getByRole('button', { name: /Test video Test artist/ }).click()
+  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await expect(page.locator('.youtube-surface iframe')).toHaveAttribute('src', /embed\/rJHwVNmZdnA/)
 })
 
 test('plays entire licensed tracks in the native dock without uploads or embeds', async ({ page }) => {

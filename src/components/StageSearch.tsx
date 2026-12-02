@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Disc3, Play, Search, X } from 'lucide-react'
 import { providerById, providers } from '../providers'
 import { connectSpotify } from '../providers/spotify'
+import { youtubeId } from '../providers/youtube'
 import { providerNames, type ProviderId, type Track } from '../providers/shared'
 import { rank } from '../services/discovery'
 import { searchIndex } from '../services/indexedTracks'
@@ -25,7 +26,8 @@ export function StageSearch({ provider, connected, message, onSelect, onSelectFr
   const input = useRef<HTMLInputElement>(null)
   const key = provider + ':' + query.trim()
   const active = provider === 'all' ? undefined : providerById[provider]
-  const canSearch = (active ? [active] : providers).some(item => item.capabilities.search && (item.id !== 'spotify' || connected))
+  const directVideo = (provider === 'all' || provider === 'youtube') && Boolean(youtubeId(query.trim()))
+  const canSearch = directVideo || (active ? [active] : providers).some(item => item.capabilities.search && (item.id !== 'spotify' || connected))
   const indexed = searchIndex(query, provider)
   const remote = response?.key === key ? response : undefined
   const results = rank(query.trim(), [...indexed, ...(remote?.tracks ?? [])].filter((item, index, items) =>
@@ -37,7 +39,8 @@ export function StageSearch({ provider, connected, message, onSelect, onSelectFr
     if (!open || query.trim().length < 2 || !canSearch) return
     const controller = new AbortController()
     const timer = window.setTimeout(async () => {
-      const targets = (active ? [active] : providers).filter(item => item.capabilities.search && (item.id !== 'spotify' || connected))
+      const targets = (active ? [active] : providers).filter(item => directVideo ? item.id === 'youtube'
+        : item.capabilities.search && (item.id !== 'spotify' || connected))
       const responses = await Promise.allSettled(targets.map(item => item.search(query.trim(), controller.signal)))
       if (controller.signal.aborted) return
       const failure = responses.find(item => item.status === 'rejected')
@@ -45,7 +48,7 @@ export function StageSearch({ provider, connected, message, onSelect, onSelectFr
         error: failure?.reason instanceof Error ? failure.reason.message : failure ? 'Some sources are unavailable.' : undefined })
     }, 280)
     return () => { controller.abort(); clearTimeout(timer) }
-  }, [open, query, key, active, connected, canSearch])
+  }, [open, query, key, active, connected, canSearch, directVideo])
 
   useEffect(() => {
     if (!open) return
@@ -82,7 +85,7 @@ export function StageSearch({ provider, connected, message, onSelect, onSelectFr
     }}>
       <Search size={19} aria-hidden="true" />
       <input ref={input} type="search" aria-label="Search music" aria-controls="song-results" aria-expanded={open}
-        placeholder="Search for a song or artist" value={query} onFocus={() => setOpen(true)}
+        placeholder="Search music or paste a YouTube link" value={query} onFocus={() => setOpen(true)}
         onChange={event => change(event.target.value)} onKeyDown={event => {
           if (event.key === 'ArrowDown' && (results.length || free.length)) {
             event.preventDefault()

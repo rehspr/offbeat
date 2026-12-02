@@ -29,6 +29,7 @@ export default function App() {
   const [authMessage, setAuthMessage] = useState('')
   const [message, setMessage] = useState('')
   const [useTrack, setUseTrack] = useState(false)
+  const [importing, setImporting] = useState(false)
   const [mode, setMode] = useState<MotionMode>('off')
   const [full, setFull] = useState(false)
   const scene = useRef<HTMLElement>(null)
@@ -63,6 +64,7 @@ export default function App() {
     setMessage('')
     setUseTrack(false)
     imports.current?.showModal()
+    setImporting(true)
   }
 
   async function fullscreen() {
@@ -96,10 +98,10 @@ export default function App() {
         </button>
       </div>
     </header>
-    {selected.kind === 'catalog' ? <CatalogStage key={choice.version} track={selected.track} provider={picker} mode={mode} onSelectFree={selectFree} />
+    {selected.kind === 'catalog' ? <CatalogStage key={choice.version} track={selected.track} provider={picker} mode={mode} blocked={importing} onSelectFree={selectFree} />
       : <Studio key={choice.version} source={selected.source} lyrics={selected.lyrics} provider={picker} mode={mode} />}
     {message && <p className="app-status" role="status">{message}</p>}
-    <dialog className="glass stage-modal" aria-label="Import local media" ref={imports}>
+    <dialog className="glass stage-modal" aria-label="Import local media" ref={imports} onClose={() => setImporting(false)}>
       <div className="modal-title"><h2>Import local media</h2><form method="dialog"><button className="control-icon" aria-label="Close"><X size={19} /></button></form></div>
       <form className="import-form" onSubmit={async event => {
         event.preventDefault()
