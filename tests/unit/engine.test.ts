@@ -44,6 +44,7 @@ it('keeps hundreds of rotated, wrapped compositions within the measured viewport
       expect(top).toBeGreaterThanOrEqual(0)
       expect(left + result.boundW).toBeLessThanOrEqual(width)
       expect(top + result.boundH).toBeLessThanOrEqual(height)
+      if (i % texts.length !== 3) expect(result.lines.join(' ')).toBe(texts[i % texts.length].trimEnd())
     }
   }
 })

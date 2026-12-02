@@ -35,6 +35,7 @@ export function Studio({ source, lyrics, onBack }: { source: MediaSource; lyrics
   const [editor, setEditor] = useState(false)
   const [stamped, setStamped] = useState<Cue[]>([])
   const [current, setCurrent] = useState(-1)
+  const [activeWord, setActiveWord] = useState(-1)
   const [energy, setEnergy] = useState(0)
   const plainLines = useMemo(() => lyrics.instrumental ? [] : lyrics.plain.split(/\r?\n/).filter(line => line.trim()), [lyrics])
   const cues = lyrics.cues.length ? lyrics.cues : stamped
@@ -67,12 +68,18 @@ export function Studio({ source, lyrics, onBack }: { source: MediaSource; lyrics
     if (!element) return
     let handle = 0
     let actualIndex = -2
+    let wordIndex = -2
     let updateAt = -Infinity
     let power = 0
     const bytes = new Uint8Array(256)
     const sample = (now: number, force = false) => {
       const position = element.currentTime
       const nextIndex = cueAt(cues, position + settings.offset)
+      const nextWord = cues[nextIndex]?.words?.findLastIndex(word => word.at <= position + settings.offset) ?? -1
+      if (nextWord !== wordIndex) {
+        wordIndex = nextWord
+        setActiveWord(nextWord)
+      }
       if (analysis.current && !element.paused && !element.seeking) {
         analysis.current.analyser.getByteTimeDomainData(bytes)
         const rms = Math.sqrt(bytes.reduce((sum, value) => sum + ((value - 128) / 128) ** 2, 0) / bytes.length)
@@ -157,7 +164,8 @@ export function Studio({ source, lyrics, onBack }: { source: MediaSource; lyrics
     <div className="stage" ref={background} data-playing={playing}>
       {source.video ? <video {...mediaProps} playsInline aria-label="Imported video" /> : <audio {...mediaProps} />}
       <LyricCanvas cue={cue} index={current} seed={seed} settings={settings} duration={cueLength}
-        emphasis={emphasized} playing={playing} energy={settings.background === 'reactive' ? energy : 0} media={media} backdrop={backdrop} />
+        emphasis={emphasized} playing={playing} energy={settings.background === 'reactive' ? energy : 0}
+        media={media} backdrop={backdrop} activeWord={activeWord} />
       {!cue && <div className="idle-phrase">{lyrics.instrumental ? 'Instrumental' : cues.length ? source.title : 'No timed lyrics'}</div>}
     </div>
     {stageError && <p className="stage-status" role="alert">{stageError}</p>}

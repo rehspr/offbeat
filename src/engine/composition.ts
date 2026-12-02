@@ -80,14 +80,20 @@ export function compose(text: string, index: number, seed: number, width: number
   const textWidth = Math.max(1, roomW * (0.72 + random() * 0.21) - roomH * Math.sin(radians))
   const pressure = Math.min(1.16, 0.86 + Math.min(duration, 5) * 0.04 + Number(emphasis) * 0.13 + energy * 0.14)
   let size = Math.max(1, Math.min(roomW * 0.29, roomH * 0.63, 172) * (0.55 + random() * 0.45) * settings.scale * pressure)
+  const measuredAt = (size: number) => {
+    const font = [face.italic ? 'italic' : 'normal', face.weight, size + 'px', face.family].join(' ')
+    return (value: string) => measure(value, font, size * face.tracking) + size * 0.14
+  }
+  const words = (text.match(/\S+/gu) ?? []).filter(word => Array.from(word).length <= 24)
+  const widestWord = Math.max(1, ...words.map(measuredAt(size)))
+  if (widestWord > textWidth) size = Math.max(1, size * textWidth / widestWord * 0.98)
   let lines: string[] = []
   let boxW = 0
   let boxH = 0
   let boundW = 0
   let boundH = 0
   while (true) {
-    const font = [face.italic ? 'italic' : 'normal', face.weight, size + 'px', face.family].join(' ')
-    const measured = (value: string) => measure(value, font, size * face.tracking) + size * 0.14
+    const measured = measuredAt(size)
     lines = wrap(text, textWidth, measured)
     boxW = Math.max(...lines.map(measured), 1)
     boxH = (lines.length * face.height + 0.23) * size

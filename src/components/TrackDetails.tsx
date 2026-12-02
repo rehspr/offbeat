@@ -12,7 +12,19 @@ export function TrackDetails({ track, select }: { track: Track; select: (track: 
   const [error, setError] = useState('')
   const [searched, setSearched] = useState(false)
   const [request, setRequest] = useState<AbortController>()
+  const [lyricsStatus, setLyricsStatus] = useState<'idle' | 'searching' | 'missing' | 'ready' | 'error'>('idle')
   useEffect(() => () => request?.abort(), [request])
+  useEffect(() => {
+    if (!lyricsEnabled) return
+    const controller = new AbortController()
+    setLyricsStatus('searching')
+    void findLyrics(track, controller.signal).then(result => {
+      if (controller.signal.aborted) return
+      setLyric(result)
+      setLyricsStatus(result ? 'ready' : 'missing')
+    }).catch(() => { if (!controller.signal.aborted) setLyricsStatus('error') })
+    return () => controller.abort()
+  }, [track])
 
   async function match() {
     request?.abort()
@@ -21,18 +33,14 @@ export function TrackDetails({ track, select }: { track: Track; select: (track: 
     setBusy(true)
     setError('')
     const configured = providers.filter(provider => provider.capabilities.search && provider.id !== track.provider)
-    const [finds, words] = await Promise.all([
-      Promise.allSettled(configured.map(provider => provider.search(track.artist + ' ' + track.title, controller.signal))),
-      Promise.allSettled([findLyrics(track, controller.signal)]),
-    ])
+    const finds = await Promise.allSettled(configured.map(provider => provider.search(track.artist + ' ' + track.title, controller.signal)))
     if (controller.signal.aborted) return
     const matches = finds.flatMap(result => result.status === 'fulfilled' ? result.value : [])
       .map(candidate => ({ candidate, score: recordingConfidence(track, candidate) }))
       .filter(({ score, candidate }) => score >= 0.52 && !/\b(cover|reaction)\b/i.test(candidate.title))
       .sort((a, b) => b.score - a.score).map(({ candidate }) => candidate)
     setSources(matches)
-    setLyric(words[0].status === 'fulfilled' ? words[0].value : undefined)
-    if (finds.some(result => result.status === 'rejected') || words[0].status === 'rejected') setError('Some sources were unavailable.')
+    if (finds.some(result => result.status === 'rejected')) setError('Some sources were unavailable.')
     setSearched(true)
     setBusy(false)
   }
@@ -48,7 +56,7 @@ export function TrackDetails({ track, select }: { track: Track; select: (track: 
     <div className="actions">
       {track.link && <a className="secondary" href={track.link} target="_blank" rel="noreferrer">Open provider <ExternalLink size={15} /></a>}
       {track.embed && <button className="secondary" type="button" onClick={() => setVideo(video ? undefined : track)}>{video ? 'Close player' : 'Open player'}</button>}
-      {(lyricsEnabled || providers.some(p => p.id !== track.provider && p.capabilities.search)) &&
+      {providers.some(p => p.id !== track.provider && p.capabilities.search) &&
         <button className="secondary" type="button" onClick={() => void match()} disabled={busy}>{busy ? 'Finding sources…' : 'Find matching sources'}</button>}
     </div>
     {video?.embed && <iframe className={video.provider === 'youtube' ? 'video-embed' : 'audio-embed'}
@@ -65,7 +73,9 @@ export function TrackDetails({ track, select }: { track: Track; select: (track: 
       {lyric.row.instrumental ? 'Instrumental' : lyric.row.syncedLyrics ? 'Timed lyrics' : 'Plain lyrics'} · {Math.round(lyric.confidence * 100)}% confidence
     </summary><p>Source <a href={'https://lrclib.net/api/get/' + lyric.row.id} target="_blank" rel="noreferrer">LRCLIB</a></p>
       <pre>{lyric.row.plainLyrics ?? lyric.row.syncedLyrics}</pre></details>}
-    {searched && lyricsEnabled && !lyric && <p>No verified lyrics found. Import lyrics in the local studio.</p>}
+    {lyricsStatus === 'searching' && <p role="status">Looking for verified lyrics…</p>}
+    {lyricsStatus === 'missing' && <p>No verified lyrics found. Import lyrics in the local studio.</p>}
+    {lyricsStatus === 'error' && <p role="status">The lyrics source is unavailable.</p>}
     {!lyricsEnabled && <p className="muted">Use the local studio to visualize media and lyrics you have permission to use.</p>}
     {providerById[track.provider].capabilities.metadata && <a className="quiet" href={'https://genius.com/search?q=' + encodeURIComponent(track.title + ' ' + track.artist)}
       target="_blank" rel="noreferrer">Find lyrics on Genius <ExternalLink size={14} /></a>}

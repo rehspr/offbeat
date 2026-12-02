@@ -64,3 +64,29 @@ export function cueAt(cues: Cue[], time: number): number {
   const until = cues[lo - 1]?.until
   return until !== undefined && time >= until ? -1 : lo - 1
 }
+
+export function alignWords(cue: Cue, lines: string[]) {
+  let cursor = 0
+  const words = (cue.words ?? []).flatMap(({ text }, index) => {
+    const start = text ? cue.text.indexOf(text, cursor) : -1
+    if (start < 0) return []
+    cursor = start + text.length
+    return [{ start, end: cursor, index }]
+  })
+  cursor = 0
+  return lines.map(line => {
+    const start = cue.text.indexOf(line, cursor)
+    if (start < 0) return [{ text: line, index: -1 }]
+    const end = start + line.length
+    cursor = end
+    let written = start
+    const parts = words.filter(word => word.start < end && word.end > start).flatMap(word => {
+      const low = Math.max(start, word.start)
+      const high = Math.min(end, word.end)
+      const gap = cue.text.slice(written, low)
+      written = high
+      return [{ text: gap, index: -1 }, { text: cue.text.slice(low, high), index: word.index }]
+    })
+    return [...parts, { text: cue.text.slice(written, end), index: -1 }].filter(part => part.text)
+  })
+}

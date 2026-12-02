@@ -1,20 +1,20 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, RefObject } from 'react'
 import { browserMeasure, compose, faces, type Settings } from '../engine/composition'
-import type { Cue } from '../engine/lyrics'
+import { alignWords, type Cue } from '../engine/lyrics'
 
 interface Props {
   cue?: Cue; index: number; seed: number; settings: Settings; duration: number; emphasis: boolean
-  playing: boolean; energy: number; media: RefObject<HTMLMediaElement | null>; backdrop?: string
+  playing: boolean; energy: number; media: RefObject<HTMLMediaElement | null>; backdrop?: string; activeWord: number
 }
 const transitions = [
   [{ opacity: 1 }, { opacity: 1 }],
-  [{ transform: 'translateY(8%)', opacity: 0 }, { transform: 'translateY(0)', opacity: 1 }],
+  [{ transform: 'translateY(10px)', opacity: 0 }, { transform: 'translateY(0)', opacity: 1 }],
   [{ transform: 'scale(.96)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }],
-  [{ transform: 'translateX(-6%)', opacity: 0 }, { transform: 'translateX(0)', opacity: 1 }],
+  [{ transform: 'translateX(-10px)', opacity: 0 }, { transform: 'translateX(0)', opacity: 1 }],
 ]
 
-export function LyricCanvas({ cue, index, seed, settings, duration, emphasis, playing, energy, media, backdrop }: Props) {
+export function LyricCanvas({ cue, index, seed, settings, duration, emphasis, playing, energy, media, backdrop, activeWord }: Props) {
   const canvas = useRef<HTMLDivElement>(null)
   const phrase = useRef<HTMLDivElement>(null)
   const [dimensions, setDimensions] = useState({ width: 0, height: 0 })
@@ -42,6 +42,7 @@ export function LyricCanvas({ cue, index, seed, settings, duration, emphasis, pl
     if (!cue?.text || !loaded || !dimensions.width || !dimensions.height) return undefined
     return compose(cue.text, index, seed, dimensions.width, dimensions.height, settings, browserMeasure, duration, emphasis, energy)
   }, [cue, loaded, index, seed, dimensions, settings, duration, emphasis, energy])
+  const wordLines = useMemo(() => cue?.words?.length && layout ? alignWords(cue, layout.lines) : undefined, [cue, layout])
 
   useLayoutEffect(() => {
     if (!phrase.current || !layout || !cue || settings.reduced || settings.intensity === 0
@@ -55,7 +56,9 @@ export function LyricCanvas({ cue, index, seed, settings, duration, emphasis, pl
     const element = media.current
     let frame = 0
     const sample = () => {
-      entry.currentTime = Math.max(0, Math.min(length, ((element?.currentTime ?? 0) + settings.offset - cue.at) * 1000))
+      const mediaTime = element?.currentTime ?? 0
+      const elapsed = (mediaTime + settings.offset - cue.at) * 1000
+      entry.currentTime = element?.paused && elapsed === 0 ? length : Math.max(0, Math.min(length, elapsed))
       if (playing && !element?.paused && Number(entry.currentTime) < length) frame = requestAnimationFrame(sample)
     }
     sample()
@@ -74,7 +77,10 @@ export function LyricCanvas({ cue, index, seed, settings, duration, emphasis, pl
         fontFamily: layout.face.family, fontWeight: layout.face.weight,
         fontSize: layout.size, lineHeight: layout.face.height,
         letterSpacing: layout.face.tracking + 'em', fontStyle: layout.face.italic ? 'italic' : 'normal',
-      } as CSSProperties}>{layout.lines.join('\n')}</div>
+      } as CSSProperties}>{wordLines ? wordLines.map((line, lineIndex) => <Fragment key={lineIndex}>
+        {lineIndex > 0 && '\n'}
+        {line.map((part, partIndex) => <span key={partIndex} className={activeWord >= 0 && part.index === activeWord ? 'active-word' : undefined}>{part.text}</span>)}
+      </Fragment>) : layout.lines.join('\n')}</div>
     </div>}
   </div>
 }
