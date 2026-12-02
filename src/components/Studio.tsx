@@ -1,35 +1,38 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Maximize, Minimize, Pause, Play, RotateCcw, SlidersHorizontal, Volume2 } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Settings2, X } from 'lucide-react'
 import { defaults, type Settings } from '../engine/composition'
 import { cueAt, type Cue, type Lyrics } from '../engine/lyrics'
 import { LyricCanvas } from './LyricCanvas'
 import { SettingsPanel } from './SettingsPanel'
+import { clock, PlayerDock } from './PlayerDock'
+import { StageArtwork } from './StageArtwork'
+import { stageArtwork } from '../services/indexedTracks'
 
 export interface MediaSource { url: string; title: string; artist: string; video?: boolean; local?: boolean }
+const filters = [
+  { label: 'Bass', kind: 'lowshelf', frequency: 180 },
+  { label: 'Mids', kind: 'peaking', frequency: 1150 },
+  { label: 'Treble', kind: 'highshelf', frequency: 4400 },
+] as const
 const newSeed = () => crypto.getRandomValues(new Uint32Array(1))[0]
 const pref = 'offbeat:studio-settings'
 function savedSettings(): Settings {
   try { return { ...defaults, ...JSON.parse(localStorage.getItem(pref) ?? '{}') } }
   catch { return defaults }
 }
-export function clock(seconds = 0) {
-  return Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0')
-}
-
-export function Studio({ source, lyrics, onBack }: { source: MediaSource; lyrics: Lyrics; onBack: () => void }) {
+export function Studio({ source, lyrics, provider }: { source: MediaSource; lyrics: Lyrics; provider: ReactNode }) {
   const media = useRef<HTMLMediaElement | null>(null)
-  const root = useRef<HTMLElement>(null)
   const overlay = useRef<HTMLDialogElement>(null)
-  const analysis = useRef<{ context: AudioContext; analyser: AnalyserNode } | null>(null)
+  const analysis = useRef<{ context: AudioContext; analyser: AnalyserNode; bands: BiquadFilterNode[] } | null>(null)
   const [settings, setSettings] = useState(savedSettings)
   const [seed, setSeed] = useState(newSeed)
   const [time, setTime] = useState(0)
   const [length, setLength] = useState(0)
   const [playing, setPlaying] = useState(false)
-  const [full, setFull] = useState(false)
   const [busy, setBusy] = useState(false)
   const [rate, setRate] = useState(1)
   const [volume, setVolume] = useState(0.75)
+  const [equalizer, setEqualizer] = useState([0, 0, 0])
   const [stageError, setStageError] = useState('')
   const [backdrop, setBackdrop] = useState<string>()
   const [editor, setEditor] = useState(false)
@@ -56,10 +59,8 @@ export function Studio({ source, lyrics, onBack }: { source: MediaSource; lyrics
     }
   }, [rate, volume])
   useEffect(() => {
-    const onFull = () => setFull(document.fullscreenElement === root.current)
-    document.addEventListener('fullscreenchange', onFull)
-    return () => { document.removeEventListener('fullscreenchange', onFull) }
-  }, [])
+    analysis.current?.bands.forEach((band, index) => { band.gain.value = equalizer[index] })
+  }, [equalizer])
   useEffect(() => () => { void analysis.current?.context.close() }, [])
   useEffect(() => () => { if (backdrop) URL.revokeObjectURL(backdrop) }, [backdrop])
 
@@ -117,20 +118,22 @@ export function Studio({ source, lyrics, onBack }: { source: MediaSource; lyrics
         const context = new AudioContext()
         const analyser = context.createAnalyser()
         analyser.fftSize = 256
-        context.createMediaElementSource(element).connect(analyser).connect(context.destination)
-        analysis.current = { context, analyser }
+        const bands = filters.map(({ kind, frequency }, index) => {
+          const band = context.createBiquadFilter()
+          band.type = kind
+          band.frequency.value = frequency
+          band.gain.value = equalizer[index]
+          return band
+        })
+        let input: AudioNode = context.createMediaElementSource(element)
+        for (const band of bands) input = input.connect(band)
+        input.connect(analyser).connect(context.destination)
+        analysis.current = { context, analyser, bands }
       } catch { /* Native playback remains available without analysis. */ }
     }
     void analysis.current?.context.resume().catch(() => undefined)
     setStageError('')
     void element.play().catch(() => setStageError('Playback could not start. Check the media format.'))
-  }
-
-  async function fullscreen() {
-    try {
-      if (document.fullscreenElement) await document.exitFullscreen()
-      else await root.current?.requestFullscreen()
-    } catch { setStageError('Fullscreen is unavailable in this browser.') }
   }
 
   function mark() {
@@ -155,55 +158,46 @@ export function Studio({ source, lyrics, onBack }: { source: MediaSource; lyrics
     onError: () => setStageError('This media format could not be played.'),
   }
 
-  return <section ref={root} className="studio">
-    <header className="studio-header">
-      <button type="button" className="quiet" onClick={onBack}><ArrowLeft size={18} /> Back to discovery</button>
-      <div className="studio-title"><strong>{source.title}</strong><span>{source.artist}</span></div>
-      <button type="button" className="quiet" onClick={() => overlay.current?.showModal()}><SlidersHorizontal size={18} /> <span>Settings</span></button>
-    </header>
-    <div className="stage" ref={background} data-playing={playing}>
+  return <>
+    <section className="media-stage local-stage" ref={background} aria-label="Lyric visualizer" data-playing={playing}>
+      {!source.video && !backdrop && <StageArtwork />}
       {source.video ? <video {...mediaProps} playsInline aria-label="Imported video" /> : <audio {...mediaProps} />}
-      <LyricCanvas cue={cue} index={current} seed={seed} settings={settings} duration={cueLength}
-        emphasis={emphasized} playing={playing} energy={settings.background === 'reactive' ? energy : 0}
-        media={media} backdrop={backdrop} activeWord={activeWord} />
-      {!cue && <div className="idle-phrase">{lyrics.instrumental ? 'Instrumental' : cues.length ? source.title : 'No timed lyrics'}</div>}
-    </div>
-    {stageError && <p className="stage-status" role="alert">{stageError}</p>}
-    {busy && <p className="stage-status" role="status">Buffering…</p>}
-    <footer className="transport">
-      <button type="button" className="play-button" onClick={toggle} aria-label={playing ? 'Pause' : 'Play'}>
-        {playing ? <Pause fill="currentColor" /> : <Play fill="currentColor" />}
-      </button>
-      <button type="button" className="icon-button" aria-label="Restart" onClick={() => { if (media.current) media.current.currentTime = 0 }}>
-        <RotateCcw size={18} />
-      </button>
-      <span className="time">{clock(time)}</span>
-      <input aria-label="Seek" type="range" min="0" max={length || 1} step="0.01" value={time} disabled={!length}
-        onChange={e => { if (media.current) { media.current.currentTime = e.target.valueAsNumber; setTime(e.target.valueAsNumber) } }} />
-      <span className="time">{clock(length)}</span>
-      <label className="volume"><Volume2 size={16} /><input type="range" aria-label="Volume" min="0" max="1" step="0.01"
-        value={volume} onChange={e => setVolume(e.target.valueAsNumber)} /></label>
-      <select value={rate} aria-label="Playback speed" onChange={e => setRate(Number(e.target.value))}>
-        {[0.5, 0.75, 1, 1.25, 1.5, 2].map(value => <option key={value} value={value}>{value}×</option>)}
-      </select>
-      <button type="button" className="icon-button" aria-label={full ? 'Exit fullscreen' : 'Fullscreen'} onClick={() => void fullscreen()}>
-        {full ? <Minimize size={18} /> : <Maximize size={18} />}
-      </button>
-    </footer>
-    {!lyrics.cues.length && plainLines.length > 0 && <div className="manual-editor">
-      <button type="button" className="secondary" aria-expanded={editor} onClick={() => setEditor(!editor)}>Time plain lyrics</button>
-      {editor && <div>
-        <p>{plainLines[stamped.length] ?? 'All lines are marked.'}</p>
-        <button type="button" className="secondary" onClick={mark} disabled={stamped.length === plainLines.length}>Mark at {clock(time)}</button>
-        <button type="button" className="quiet" disabled={!stamped.length} onClick={() => setStamped(stamped.slice(0, -1))}>Undo mark</button>
-      </div>}
-    </div>}
-    <dialog ref={overlay} className="modal">
-      <div className="modal-head"><h2>Studio settings</h2><form method="dialog"><button className="quiet">Close</button></form></div>
+      <div className={'lyrics-space' + (source.video || backdrop || settings.background !== 'charcoal' ? '' : ' with-art')}>
+        <LyricCanvas cue={cue} index={current} seed={seed} settings={settings} duration={cueLength}
+          emphasis={emphasized} playing={playing} energy={settings.background === 'reactive' ? energy : 0}
+          media={media} backdrop={backdrop} activeWord={activeWord} />
+      </div>
+    </section>
+    <PlayerDock title={source.title} artist={source.artist} artwork={backdrop || stageArtwork} provider={provider}
+      time={time} duration={length} playing={playing} toggle={toggle} seek={length ? value => {
+        if (media.current) { media.current.currentTime = value; setTime(value) }
+      } : undefined}
+      status={stageError || (busy ? 'Buffering…' : undefined)}
+      mixer={{
+        volume, setVolume, bands: filters.map(({ label }, index) => ({
+          label, value: equalizer[index],
+          set: value => setEqualizer(current => current.map((previous, band) => band === index ? value : previous)),
+        })),
+        extra: <select value={rate} aria-label="Playback speed" onChange={event => setRate(Number(event.target.value))}>
+          {[0.5, 0.75, 1, 1.25, 1.5, 2].map(value => <option key={value} value={value}>{value}× speed</option>)}
+        </select>,
+      }}
+      controls={<button type="button" title="Lyric settings" aria-label="Lyric settings" className="control-icon"
+        onClick={() => overlay.current?.showModal()}><Settings2 size={18} /></button>} />
+    <dialog ref={overlay} className="glass stage-modal" aria-label="Lyric settings">
+      <div className="modal-title"><h2>Lyric settings</h2><form method="dialog"><button className="control-icon" aria-label="Close"><X size={19} /></button></form></div>
       <SettingsPanel settings={settings} update={setSettings} regenerate={() => setSeed(newSeed())} />
       <label className="file-label">Background image<input type="file" accept="image/*"
         onChange={e => { const file = e.target.files?.[0]; if (file) setBackdrop(URL.createObjectURL(file)) }} /></label>
-      {backdrop && <button type="button" className="quiet" onClick={() => setBackdrop(undefined)}>Remove image</button>}
+      {backdrop && <button type="button" className="text-action" onClick={() => setBackdrop(undefined)}>Remove image</button>}
+      {!lyrics.cues.length && plainLines.length > 0 && <div className="manual-editor">
+        <button type="button" className="text-action" aria-expanded={editor} onClick={() => setEditor(!editor)}>Time plain lyrics</button>
+        {editor && <div>
+          <p>{plainLines[stamped.length] ?? 'All lines are marked.'}</p>
+          <button type="button" className="pill-action" onClick={mark} disabled={stamped.length === plainLines.length}>Mark at {clock(time)}</button>
+          <button type="button" className="text-action" disabled={!stamped.length} onClick={() => setStamped(stamped.slice(0, -1))}>Undo mark</button>
+        </div>}
+      </div>}
     </dialog>
-  </section>
+  </>
 }

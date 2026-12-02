@@ -1,0 +1,107 @@
+import { useEffect, useRef, useState } from 'react'
+import { Disc3, Play, Search, X } from 'lucide-react'
+import { providerById, providers } from '../providers'
+import { connectSpotify } from '../providers/spotify'
+import { providerNames, type ProviderId, type Track } from '../providers/shared'
+import { rank } from '../services/discovery'
+import { searchIndex } from '../services/indexedTracks'
+
+export type ProviderChoice = ProviderId | 'all'
+const searchKey = 'offbeat:last-search'
+function savedQuery() {
+  try { return sessionStorage.getItem(searchKey) ?? '' } catch { return '' }
+}
+
+export function StageSearch({ provider, connected, message, onSelect }: {
+  provider: ProviderChoice; connected: boolean; message: string; onSelect: (track: Track) => void
+}) {
+  const [query, setQuery] = useState(savedQuery)
+  const [open, setOpen] = useState(false)
+  const [response, setResponse] = useState<{ key: string; tracks: Track[]; error?: string }>()
+  const [authError, setAuthError] = useState('')
+  const shell = useRef<HTMLDivElement>(null)
+  const input = useRef<HTMLInputElement>(null)
+  const key = provider + ':' + query.trim()
+  const active = provider === 'all' ? undefined : providerById[provider]
+  const canSearch = (active ? [active] : providers).some(item => item.capabilities.search && (item.id !== 'spotify' || connected))
+  const indexed = searchIndex(query, provider)
+  const remote = response?.key === key ? response : undefined
+  const results = rank(query.trim(), [...indexed, ...(remote?.tracks ?? [])].filter((item, index, items) =>
+    items.findIndex(other => other.provider === item.provider && other.externalId === item.externalId) === index)).slice(0, 12)
+  const pending = open && canSearch && query.trim().length >= 2 && !remote
+
+  useEffect(() => {
+    if (!open || query.trim().length < 2 || !canSearch) return
+    const controller = new AbortController()
+    const timer = window.setTimeout(async () => {
+      const targets = (active ? [active] : providers).filter(item => item.capabilities.search && (item.id !== 'spotify' || connected))
+      const responses = await Promise.allSettled(targets.map(item => item.search(query.trim(), controller.signal)))
+      if (controller.signal.aborted) return
+      const failure = responses.find(item => item.status === 'rejected')
+      setResponse({ key, tracks: responses.flatMap(item => item.status === 'fulfilled' ? item.value : []),
+        error: failure?.reason instanceof Error ? failure.reason.message : failure ? 'Some sources are unavailable.' : undefined })
+    }, 280)
+    return () => { controller.abort(); clearTimeout(timer) }
+  }, [open, query, key, active, connected, canSearch])
+
+  useEffect(() => {
+    if (!open) return
+    const closeOutside = (event: PointerEvent) => {
+      if (!shell.current?.contains(event.target as Node)) setOpen(false)
+    }
+    document.addEventListener('pointerdown', closeOutside)
+    return () => document.removeEventListener('pointerdown', closeOutside)
+  }, [open])
+
+  function change(value: string) {
+    setQuery(value)
+    setOpen(true)
+    try { sessionStorage.setItem(searchKey, value) } catch { /* Search still works without storage. */ }
+  }
+
+  function choose(item: Track) {
+    setOpen(false)
+    input.current?.blur()
+    onSelect(item)
+  }
+
+  return <div className="stage-search" ref={shell} data-expanded={open} onBlur={event => {
+    if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false)
+  }} onKeyDown={event => {
+    if (event.key === 'Escape') { setOpen(false); input.current?.focus(); setOpen(false) }
+  }}>
+    <form className="glass spotlight" role="search" onSubmit={event => {
+      event.preventDefault()
+      if (open && results[0]) choose(results[0])
+      else setOpen(true)
+    }}>
+      <Search size={19} aria-hidden="true" />
+      <input ref={input} type="search" aria-label="Search music" aria-controls="song-results" aria-expanded={open}
+        placeholder="Search for a song or artist" value={query} onFocus={() => setOpen(true)}
+        onChange={event => change(event.target.value)} onKeyDown={event => {
+          if (event.key === 'ArrowDown' && results.length) {
+            event.preventDefault()
+            shell.current?.querySelector<HTMLButtonElement>('.song-result')?.focus()
+          }
+        }} />
+      {query && <button type="button" className="clear-search" aria-label="Clear search" onClick={() => { change(''); input.current?.focus() }}><X size={17} /></button>}
+    </form>
+    <div id="song-results" className="glass song-results" inert={!open} aria-hidden={!open}>
+      {results.length > 0 && <ul aria-label="Tracks">{results.map(item => <li key={item.provider + ':' + item.externalId}>
+        <button type="button" className="song-result" onClick={() => choose(item)}>
+          <span className="result-cover">{item.artwork ? <img src={item.artwork} alt="" loading="lazy" /> : <Disc3 size={18} />}</span>
+          <span><strong>{item.title}</strong><small>{item.artist}</small></span>
+          <span className="search-source">{providerNames[item.provider]}</span><Play size={15} aria-hidden="true" />
+        </button>
+      </li>)}</ul>}
+      <div className="search-feedback" role="status">
+        {pending && <p>Searching {active ? providerNames[active.id] : 'providers'}…</p>}
+        {remote?.error && <p>{remote.error}</p>}
+        {!pending && !results.length && <p>{canSearch ? query.trim().length >= 2 ? 'No tracks found.' : 'Type a song or artist to search.' : active?.requirements ?? 'Set up a provider to search beyond the built-in tracks.'}</p>}
+        {provider === 'spotify' && active?.capabilities.auth && !connected &&
+          <button type="button" className="text-action" onClick={() => void connectSpotify().catch(() => setAuthError('Spotify could not connect.'))}>Connect Spotify</button>}
+        {(message || authError) && <p>{authError || message}</p>}
+      </div>
+    </div>
+  </div>
+}

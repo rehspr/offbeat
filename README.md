@@ -1,6 +1,6 @@
 # Offbeat
 
-Offbeat is a music discovery and kinetic typography studio built for GitHub Pages. Open the original **Signal / Noise** demo, or import a local audio or video file and lyrics. The local studio works without an account and keeps imported files in the browser.
+Offbeat is a single-page music player and kinetic typography studio. **NEEDED** by LUCKI & F1LTHY opens as the featured track. The player can show the official YouTube visualizer or the Apple Music preview with animated artwork. Search drops over the artwork, keeps your query after selection, and uses the provider dropdown to filter the results.
 
 [Open Offbeat](https://rehspr.github.io/offbeat/)
 
@@ -32,12 +32,12 @@ The default path is `/offbeat/` in development and production. Set `OFFBEAT_BASE
 | YouTube Music | Music-related YouTube search, matches and visible official embeds | Set a public referrer-restricted `VITE_YOUTUBE_API_KEY` with YouTube Data API access |
 | SoundCloud | Search, track-link resolution and permitted official embeds | An HTTPS SoundCloud search endpoint via `VITE_SOUNDCLOUD_SEARCH_URL`. See the optional integration below. |
 
-The default public build ships with provider credentials unset. YouTube Data API results are music videos and uploads. Spotify and Apple Music results link to their respective playback experiences. Provider embeds have their own visible controls and run separately from lyric visualization. Provider access and Apple Music subscription playback were unverified in the default build.
+The starter index includes a small set of tracks from *WAKE UP LUCKI* and works without provider credentials. Configure the providers in the table to search their live catalogs. Offbeat can show a verified matching video from YouTube while still linking to the selected provider. When the featured video is unavailable, the official Apple Music widget provides its preview. Provider widgets retain their own controls.
 
 ## Lyrics and visualization
 
-The studio uses the media element as its playback clock. Load LRC, Enhanced LRC, basic TTML or plain text. Use **Time plain lyrics** to mark untimed lines during playback. Settings include a millisecond-capable timing offset, font and color palettes, backgrounds, regeneration, transition controls and reduced motion. Local audio analysis uses actual waveform amplitude for the reactive scene. Browser support for media codecs and fullscreen varies.
+Use **Import local media** to load an audio or video file and LRC, Enhanced LRC, basic TTML or plain text lyrics on the same stage. Files stay in the browser. The studio uses the media element as its playback clock. Use **Time plain lyrics** in **Lyric settings** to set timestamps while listening. Use **EQ** for local bass, mids and treble. Lyric settings also include a timing offset, palettes, backgrounds, regeneration, transition controls and reduced motion. Browser support for media codecs and fullscreen varies.
 
-Recording suggestions use ISRC and metadata checks, including explicit recording-version labels. Suggestions show confidence and require selection. Enable `VITE_ENABLE_LRCLIB` only with appropriate display rights. When enabled, track details automatically look for lyrics and check recording metadata before displaying them with attribution. Genius is available as a search link. The studio only visualizes imported or original demo media and supports word emphasis when timing data is supplied. MusicKit JS subscription playback and full TTML timing profiles remain outside the implemented playback paths.
+Recording matches use ISRC and metadata checks, including recording-version labels. Enable `VITE_ENABLE_LRCLIB` only with appropriate display rights. When enabled, the selected track can show verified lyrics with attribution in a reading view. Kinetic lyric playback and the equalizer use local or original demo media. Provider embeds have a separate playback and rights model.
 
-**Signal / Noise** is an original synthetic instrumental with original demonstration text. Regenerate its WAV using `python scripts/make-demo.py`. See [DESIGN.md](DESIGN.md) for the visual system.
+**Signal / Noise** is still available from the import dialog as the original timed-lyrics example. Regenerate its WAV using `python scripts/make-demo.py`. See [DESIGN.md](DESIGN.md) for the visual system.
