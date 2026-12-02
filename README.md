@@ -8,6 +8,8 @@ Offbeat is a music discovery and kinetic typography studio built for GitHub Page
 
 Requires Node.js 22.12 or later and npm.
 
+To run Offbeat locally, run `npm ci` and `npm run dev` from the project folder. Open the URL Vite prints, usually `http://localhost:5173/offbeat/`. Opening `index.html` directly shows the startup instructions because the source app needs Vite to compile TypeScript.
+
 ```sh
 npm ci
 npm run dev

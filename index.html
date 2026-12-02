@@ -3,10 +3,38 @@
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light dark">
     <meta name="theme-color" content="#171613">
     <meta name="description" content="Find a track or bring your own to Offbeat's kinetic typography studio.">
     <title>Offbeat — Music in motion</title>
-    <link rel="icon" href="%BASE_URL%offbeat.svg" type="image/svg+xml">
+    <link rel="icon" href="data:," data-app-icon type="image/svg+xml">
+    <style>
+      .startup {
+        max-width: 36rem;
+        margin: 12vh auto;
+        padding: 1.5rem;
+        font: 1rem/1.55 system-ui, sans-serif;
+      }
+      .startup a { color: #374d00; }
+      @media (prefers-color-scheme: dark) {
+        .startup { color: #f6f3e8; }
+        .startup a { color: #deff54; }
+      }
+    </style>
   </head>
-  <body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body>
+  <body>
+    <div id="root">
+      <main class="startup">
+        <h1>Open Offbeat</h1>
+        <p><a href="https://rehspr.github.io/offbeat/">Open the live app</a> or run the project locally.</p>
+        <p>From the Offbeat folder, run <code>npm ci</code> once and then <code>npm run dev</code>. Open the local URL Vite prints.</p>
+      </main>
+    </div>
+    <script type="module">
+      if (location.protocol === 'http:' || location.protocol === 'https:') {
+        document.querySelector('[data-app-icon]').href = import.meta.env.BASE_URL + 'offbeat.svg'
+        import('./src/main.tsx')
+      }
+    </script>
+  </body>
 </html>
