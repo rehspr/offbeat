@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 export const providerNames = {
-  spotify: 'Spotify', apple: 'Apple Music', youtube: 'YouTube Music', soundcloud: 'SoundCloud',
+  spotify: 'Spotify', apple: 'Apple Music', youtube: 'YouTube Music', soundcloud: 'SoundCloud', audius: 'Audius',
 } as const
 export type ProviderId = keyof typeof providerNames
 export type Capabilities = {
@@ -11,7 +11,7 @@ export type Capabilities = {
 export interface Track {
   id: string; provider: ProviderId; externalId: string; title: string; artist: string; featured?: string[]
   album?: string; release?: string; duration?: number; isrc?: string; upc?: string; explicit?: boolean
-  artwork?: string; link?: string; embed?: string
+  artwork?: string; link?: string; embed?: string; playable?: boolean
 }
 export interface Provider {
   id: ProviderId; requirements: string; capabilities: Capabilities

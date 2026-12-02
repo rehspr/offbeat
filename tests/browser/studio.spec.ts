@@ -150,7 +150,8 @@ test('plays the full video in the stage and controls it from the dock in the sam
   await expect(page.getByRole('link', { name: 'Lyrics on Apple Music' })).toHaveAttribute('href', /1597214228/)
   await expect(page.locator('iframe')).toHaveCount(0)
   await expect(page.getByRole('dialog', { name: 'Import local media' })).toBeHidden()
-  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeDisabled()
+  await page.getByRole('button', { name: 'Watch video', exact: true }).click()
   const videoSurface = page.locator('.youtube-surface')
   const videoFrame = videoSurface.locator('iframe')
   await expect(videoFrame).toHaveAttribute('src', /embed\/tm6ugJbYZAc/)
@@ -164,15 +165,15 @@ test('plays the full video in the stage and controls it from the dock in the sam
   await page.getByRole('button', { name: 'Pause', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Fullscreen', exact: true }).click()
-  await expect.poll(() => videoSurface.evaluate(element => element === document.fullscreenElement)).toBe(true)
-  await expect.poll(() => videoFrame.evaluate(element => {
-    const { width, height } = element.getBoundingClientRect()
-    return width === window.innerWidth && height === window.innerHeight
-  })).toBe(true)
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement?.classList.contains('stage-shell'))).toBe(true)
+  await expect(page.getByRole('searchbox')).toBeInViewport()
+  await expect(page.getByRole('region', { name: 'Now playing' })).toBeInViewport()
   await page.evaluate(() => document.exitFullscreen())
   await page.getByRole('button', { name: 'Artwork', exact: true }).click()
   await expect(page.locator('iframe')).toHaveCount(0)
   await expect(art).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Watch video', exact: true })).toBeVisible()
   await expect(page).toHaveURL(entry)
 })
 
@@ -205,7 +206,8 @@ test('looks up lyrics when a song from the public Apple catalog is selected', as
   await result
   await expect(page.getByText('Timed lyrics found')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Lyrics on Apple Music' })).toHaveAttribute('href', /i=122/)
-  await expect(page.getByText('Paste a YouTube link to play a video here.')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'LRCLIB', exact: true })).toHaveAttribute('href', /\/api\/get\/11$/)
+  await expect(page.getByText('Full playback is unavailable for this track in Offbeat.')).toBeVisible()
   await expect(page.locator('iframe')).toHaveCount(0)
 })
 
@@ -215,13 +217,55 @@ test('resolves a pasted YouTube link without a provider key', async ({ page }) =
     headers: { 'access-control-allow-origin': '*' },
   }))
   await page.route('https://www.youtube-nocookie.com/embed/**', route => route.fulfill({ body: 'Video stage' }))
-  await page.route('https://www.youtube.com/iframe_api', route => route.abort())
+  await page.route('https://www.youtube.com/iframe_api', route => route.fulfill({ contentType: 'application/javascript', body: '' }))
   await page.goto('./')
   await page.getByRole('combobox', { name: 'Music provider' }).selectOption('youtube')
   await page.getByRole('searchbox').fill('https://youtu.be/rJHwVNmZdnA')
   await page.getByRole('button', { name: /Test video Test artist/ }).click()
-  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await page.getByRole('button', { name: 'Watch video', exact: true }).click()
   await expect(page.locator('.youtube-surface iframe')).toHaveAttribute('src', /embed\/rJHwVNmZdnA/)
+})
+
+test('plays a public Audius result with its artwork and finds the song lyrics', async ({ page }) => {
+  const track = {
+    id: 'aExample', title: 'Fixture song', duration: 228, permalink: '/fixture-artist/fixture-song',
+    user: { name: 'Fixture artist' }, artwork: { '480x480': 'https://media.example.test/art.svg' },
+    is_streamable: true, is_stream_gated: false, is_available: true, access: { stream: true },
+  }
+  const headers = { 'access-control-allow-origin': '*' }
+  await page.route('https://api.audius.co/v1/tracks/search?**', route => route.fulfill({ json: { data: [track] }, headers }))
+  await page.route('https://api.audius.co/v1/tracks/aExample?**', route => route.fulfill({
+    json: { data: { ...track, stream: { url: 'https://media.example.test/song.mp3' } } }, headers,
+  }))
+  await page.route('https://media.example.test/song.mp3', route => route.fulfill({ path: 'public/free/cipher.mp3', headers }))
+  await page.route('https://media.example.test/art.svg', route => route.fulfill({
+    body: '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="80" height="80" fill="blue"/></svg>',
+    contentType: 'image/svg+xml', headers,
+  }))
+  await page.route('https://lrclib.net/api/v2/search?**', route => {
+    const title = new URL(route.request().url()).searchParams.get('track_name')
+    return route.fulfill({ headers, json: title === 'Fixture song' ? [{
+      id: 12, trackName: track.title, artistName: track.user.name, duration: track.duration,
+      instrumental: false, hasSyncedLyrics: true, hasPlainLyrics: true,
+    }] : [] })
+  })
+  await page.route('https://lrclib.net/api/get/12', route => route.fulfill({
+    headers, json: { id: 12, trackName: track.title, artistName: track.user.name, duration: track.duration,
+      instrumental: false, syncedLyrics: '[00:00.00]This original line belongs to the test fixture.' },
+  }))
+  await page.goto('./')
+  await expect(page.getByRole('combobox', { name: 'Music provider' })).toHaveValue('all')
+  await page.getByRole('searchbox').fill('Fixture song')
+  await page.getByRole('button', { name: /Fixture song Fixture artist Audius/ }).click()
+  await expect(page.getByRole('link', { name: 'LRCLIB', exact: true })).toHaveAttribute('href', /\/api\/get\/12$/)
+  await expect(page.locator('.art-cover')).toHaveAttribute('src', track.artwork['480x480'])
+  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await expect.poll(() => page.locator('audio').evaluate(element => (element as HTMLAudioElement).currentTime)).toBeGreaterThan(0.1)
+  if (process.env.VITE_ENABLE_LRCLIB === 'true') {
+    await expect(page.locator('.lyric-phrase')).toHaveAttribute('aria-label', 'This original line belongs to the test fixture.')
+  }
+  await expect(page.getByRole('link', { name: 'Source on Audius' })).toBeVisible()
+  await expect(page.locator('iframe')).toHaveCount(0)
 })
 
 test('plays entire licensed tracks in the native dock without uploads or embeds', async ({ page }) => {
@@ -276,8 +320,20 @@ test('renders a native viewport-filling video, timed lyrics, and both 3D modes',
   await expect(video).toHaveCSS('object-fit', 'cover')
   const field = await video.boundingBox()
   expect(field).toEqual({ x: 0, y: 0, width: 1024, height: 640 })
+  await video.evaluate(element => { (element as HTMLVideoElement).loop = true })
   await page.getByRole('button', { name: 'Play', exact: true }).click()
   await expect.poll(() => video.evaluate(element => (element as HTMLVideoElement).currentTime)).toBeGreaterThan(0.05)
+  await page.getByRole('button', { name: 'Artwork', exact: true }).click()
+  await expect(video).toBeHidden()
+  await expect(page.locator('.art-cover')).toBeVisible()
+  await expect.poll(() => video.evaluate(element => (element as HTMLVideoElement).paused)).toBe(false)
+  await page.getByRole('button', { name: 'Show video', exact: true }).click()
+  await expect(video).toBeVisible()
+  await page.getByRole('button', { name: 'Fullscreen', exact: true }).click()
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement?.classList.contains('stage-shell'))).toBe(true)
+  await expect(page.getByRole('searchbox')).toBeInViewport()
+  await expect(page.getByRole('region', { name: 'Now playing' })).toBeInViewport()
+  await page.evaluate(() => document.exitFullscreen())
 
   await page.getByRole('button', { name: '3D pointer view' }).click()
   await page.mouse.move(910, 240)

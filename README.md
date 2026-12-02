@@ -1,6 +1,6 @@
 # Offbeat
 
-Offbeat is a single-page music player and kinetic typography studio. **NEEDED** by LUCKI & F1LTHY opens with its official *WAKE UP LUCKI* cover. Press Play in Offbeat's dock to watch the full official video in the stage. The dock also controls pause, seeking and volume. Choose **Free full tracks** for songs that play through Offbeat's native audio engine.
+Offbeat is a single-page music player and kinetic typography studio. **NEEDED** by LUCKI & F1LTHY opens with its official *WAKE UP LUCKI* cover. Choose **Watch video** to play the official video. **All providers** also finds public full tracks from Audius, which use Offbeat's native player and show the cover during playback.
 
 [Open Offbeat](https://rehspr.github.io/offbeat/)
 
@@ -32,7 +32,9 @@ The default path is `/offbeat/` in development and production. Set `OFFBEAT_BASE
 | YouTube Music | Music-related YouTube search, artwork and provider links | Set a public referrer-restricted `VITE_YOUTUBE_API_KEY` with YouTube Data API access |
 | SoundCloud | Search, track-link resolution and artwork | An HTTPS SoundCloud search endpoint via `VITE_SOUNDCLOUD_SEARCH_URL`. See the optional integration below. |
 
-The starter index, public Apple catalog and pasted YouTube links work without provider credentials. The starter recordings use official, matching YouTube videos in the stage. Tracks from provider search need an embeddable YouTube video for in-tab video playback. Paste its YouTube link into search if a match is unavailable. Offbeat uses YouTube's supported control-free mode for the video stage. YouTube may still show branding or video information. Offbeat's controls sit below the full-width video, and the fullscreen button expands the video alone. Use Escape to return to the dock.
+The starter index, public Apple catalog, Audius search and pasted YouTube links work without provider credentials. Type a song or artist or paste an official YouTube or Audius track link. The starter recordings have matching official YouTube videos. YouTube keeps its branding and the Offbeat controls sit outside its video. **Artwork** returns to cover art and closes the YouTube video. Search results labeled **Full track** from Audius play natively when the upload allows public streaming.
+
+The fullscreen button expands the whole Offbeat page with its controls visible. Native video fills the viewport behind those controls. Native video also lets you switch between **Artwork** and **Show video** during playback.
 
 **Free full tracks** plays the complete recordings of **Cipher** and **Carefree** by Kevin MacLeod through Offbeat's player. They're also searchable by title under **All providers**. The files are re-encoded full-length MP3s published with attribution. [Music credits](public/free/CREDITS.md)
 
@@ -40,6 +42,6 @@ The starter index, public Apple catalog and pasted YouTube links work without pr
 
 Load an audio or video file, or enter a direct HTTPS video URL whose host allows cross-origin playback. Files stay in the browser. Video fills the viewport with lyrics above it. Import LRC, Enhanced LRC, basic TTML or plain text. Use **Time plain lyrics** in **Lyric settings** to set timestamps while listening. The same playback clock drives lyric placement, word emphasis, and the seek bar. **3D** tilts the media plane with pointer movement, and the shuffle control drifts between random angles. System reduced motion disables the drift and tilt.
 
-Offbeat checks LRCLIB for a lyrics match automatically when you choose a catalog track and links to the matching source. Enable `VITE_ENABLE_LRCLIB` only with appropriate display rights. Enabled builds also fetch the matched lyric text to display in artwork mode. The five-band **EQ**, lyric effects and 3D transforms apply to native media. YouTube videos use the provider's player API for transport and volume.
+Offbeat checks LRCLIB for a lyrics match automatically when you choose a catalog track and links to the matching record. Enable `VITE_ENABLE_LRCLIB` only with appropriate display and synchronization rights. Enabled builds fetch matched lyric text. On native playback, timed lyrics follow the playback clock. The five-band **EQ**, lyric effects and 3D transforms apply to native media. YouTube videos use the provider's player API for transport and volume.
 
 **Signal / Noise** is still available from the import dialog as the original timed-lyrics example. Regenerate its WAV using `python scripts/make-demo.py`. See [DESIGN.md](DESIGN.md) for the visual system.

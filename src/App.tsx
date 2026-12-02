@@ -70,10 +70,7 @@ export default function App() {
   async function fullscreen() {
     try {
       if (document.fullscreenElement) await document.exitFullscreen()
-      else {
-        const target = scene.current?.querySelector<HTMLElement>('.youtube-surface') ?? scene.current
-        await target?.requestFullscreen()
-      }
+      else await scene.current?.requestFullscreen()
     } catch { setMessage('Fullscreen is unavailable in this browser.') }
   }
 

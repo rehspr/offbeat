@@ -1,12 +1,14 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Text } from 'lucide-react'
 import type { Track } from '../providers/shared'
+import { resolveAudiusAudio } from '../providers/audius'
 import { findLyricRecord, loadLyricRecord, lyricsEnabled } from '../services/discovery'
 import { indexedAppleMatch, indexedYouTubeMatch } from '../services/indexedTracks'
 import { freeTracks, type FreeTrack } from '../services/freeLibrary'
 import { parseLyrics } from '../engine/lyrics'
 import { clock, PlayerDock } from './PlayerDock'
 import { StageArtwork } from './StageArtwork'
+import { Studio } from './Studio'
 import { VisualField, type MotionMode } from './VisualField'
 import { useVideoStage } from './useVideoStage'
 
@@ -20,14 +22,15 @@ export function CatalogStage({ track, provider, mode, blocked, onSelectFree }: {
   const [match, setMatch] = useState<LyricLookup>()
   const [words, setWords] = useState<Awaited<ReturnType<typeof loadLyricRecord>>>()
   const [status, setStatus] = useState('Finding lyrics…')
+  const nativeAudio = track.provider === 'audius' && track.playable
   const apple = indexedAppleMatch(track)
   const video = track.provider === 'youtube' ? track : indexedYouTubeMatch(track)
   const videoId = video?.embed && /^[\w-]{11}$/.test(video.externalId) ? video.externalId : undefined
   const player = useVideoStage(videoId, track.title, blocked)
   const appleLyrics = track.provider === 'apple' ? track.link : apple?.link
-  const link = appleLyrics ?? (match && 'https://lrclib.net/api/get/' + match.row.id)
-  const lyricLabel = appleLyrics ? 'Lyrics on Apple Music' : 'Open LRCLIB record'
-  const lyricText = words?.plainLyrics ?? (words?.syncedLyrics && parseLyrics(words.syncedLyrics).plain)
+  const lyricRecord = match && 'https://lrclib.net/api/get/' + match.row.id
+  const lyrics = useMemo(() => parseLyrics(words?.instrumental ? '[Instrumental]' :
+    words?.syncedLyrics || words?.plainLyrics || ''), [words])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -54,26 +57,38 @@ export function CatalogStage({ track, provider, mode, blocked, onSelectFree }: {
     return () => controller.abort()
   }, [track])
 
+  const lyricLinks = <div className="catalog-links" aria-live="polite">
+    <span>{status}</span>
+    {appleLyrics && <a href={appleLyrics} target="_blank" rel="noopener">Lyrics on Apple Music</a>}
+    {lyricRecord && <a href={lyricRecord} target="_blank" rel="noopener">LRCLIB</a>}
+  </div>
+
+  if (nativeAudio) {
+    return <Studio lyrics={lyrics} provider={provider} mode={mode} related={lyricLinks} source={{
+      title: track.title, artist: track.artist, artwork: track.artwork, link: track.link, credit: 'Audius',
+      resolveUrl: signal => resolveAudiusAudio(track.externalId, signal),
+    }} />
+  }
+
   return <>
     <section className="media-stage catalog-stage" aria-label="Track visuals">
       {player.active ? <div className="youtube-surface" ref={player.container} />
         : <VisualField mode={mode}><StageArtwork image={track.artwork} /></VisualField>}
       {!player.active && read && words && <div className="catalog-words">
-        <p className="catalog-lyrics">{words.instrumental ? 'Instrumental' : lyricText}</p>
+        <p className="catalog-lyrics">{words.instrumental ? 'Instrumental' : lyrics.plain}</p>
         <a href={'https://lrclib.net/api/get/' + words.id} target="_blank" rel="noopener">LRCLIB</a>
       </div>}
     </section>
     <PlayerDock title={track.title} artist={track.artist} artwork={track.artwork} provider={provider}
       time={player.time} duration={player.duration || track.duration || 0} playing={player.playing}
-      toggle={videoId ? player.toggle : undefined} seek={player.ready ? player.seek : undefined}
-      status={player.status || (!videoId ? 'Paste a YouTube link to play a video here.' : undefined)}
-      mixer={{ volume: player.volume, setVolume: videoId ? player.adjust : undefined,
+      toggle={player.active ? player.toggle : undefined} seek={player.ready && player.duration ? player.seek : undefined}
+      status={player.status || (!player.active ? videoId
+        ? 'Artwork mode. This track is available as a video.'
+        : 'Full playback is unavailable for this track in Offbeat.' : undefined)}
+      mixer={{ volume: player.volume, setVolume: player.active ? player.adjust : undefined,
         message: 'Five-band EQ is available for native audio and video.' }}
       related={<>
-        <div className="catalog-links" aria-live="polite">
-          <span>{status}</span>
-          {link && <a href={link} target="_blank" rel="noopener">{lyricLabel}</a>}
-        </div>
+        {lyricLinks}
         {!player.active && <div className="catalog-actions">
           <button type="button" className="text-action" aria-expanded={showFree} onClick={() => setShowFree(!showFree)}>Free full tracks</button>
           {showFree && <ul className="free-track-list" aria-label="Free full tracks">{freeTracks.map(item => <li key={item.id}>
@@ -82,7 +97,10 @@ export function CatalogStage({ track, provider, mode, blocked, onSelectFree }: {
         </div>}
       </>}
       controls={player.active ? <button type="button" className="text-action stage-return" onClick={player.artwork}>Artwork</button>
-        : words && <button type="button" className="control-icon" title="Lyrics" aria-label="Lyrics" aria-pressed={read}
-          onClick={() => setRead(!read)}><Text size={18} /></button>} />
+        : <>
+          {videoId && <button type="button" className="text-action stage-return" onClick={player.toggle}>Watch video</button>}
+          {words && <button type="button" className="control-icon" title="Lyrics" aria-label="Lyrics" aria-pressed={read}
+            onClick={() => setRead(!read)}><Text size={18} /></button>}
+        </>} />
   </>
 }

@@ -8,9 +8,10 @@ import { clock, PlayerDock } from './PlayerDock'
 import { StageArtwork } from './StageArtwork'
 import { VisualField, type MotionMode } from './VisualField'
 
-export interface MediaSource {
-  url: string; title: string; artist: string; video?: boolean; local?: boolean; artwork?: string; link?: string; license?: string
-}
+export type MediaSource = {
+  title: string; artist: string; video?: boolean; local?: boolean; artwork?: string; link?: string
+  license?: string; credit?: string
+} & ({ url: string; resolveUrl?: never } | { url?: never; resolveUrl: (signal: AbortSignal) => Promise<string> })
 const filters = [
   { label: 'Bass', kind: 'lowshelf', frequency: 80, display: '80 Hz' },
   { label: 'Low mids', kind: 'peaking', frequency: 250, display: '250 Hz' },
@@ -25,10 +26,11 @@ function savedSettings(): Settings {
   try { return { ...defaults, ...JSON.parse(localStorage.getItem(pref) ?? '{}') } }
   catch { return defaults }
 }
-export function Studio({ source, lyrics, provider, mode }: {
-  source: MediaSource; lyrics: Lyrics; provider: ReactNode; mode: MotionMode
+export function Studio({ source, lyrics, provider, mode, related }: {
+  source: MediaSource; lyrics: Lyrics; provider: ReactNode; mode: MotionMode; related?: ReactNode
 }) {
   const media = useRef<HTMLMediaElement | null>(null)
+  const pendingSource = useRef<AbortController | null>(null)
   const overlay = useRef<HTMLDialogElement>(null)
   const analysis = useRef<{ context: AudioContext; analyser: AnalyserNode; bands: BiquadFilterNode[] } | null>(null)
   const spectrum = useRef<AnalyserNode>(null)
@@ -43,6 +45,7 @@ export function Studio({ source, lyrics, provider, mode }: {
   const [equalizer, setEqualizer] = useState(flat)
   const [bypass, setBypass] = useState(false)
   const [videoBroken, setVideoBroken] = useState(false)
+  const [showVideo, setShowVideo] = useState(true)
   const [stageError, setStageError] = useState('')
   const [backdrop, setBackdrop] = useState<string>()
   const [editor, setEditor] = useState(false)
@@ -75,6 +78,7 @@ export function Studio({ source, lyrics, provider, mode }: {
     })
   }, [equalizer, bypass])
   useEffect(() => () => { void analysis.current?.context.close() }, [])
+  useEffect(() => () => pendingSource.current?.abort(), [])
   useEffect(() => () => { if (backdrop) URL.revokeObjectURL(backdrop) }, [backdrop])
 
   useEffect(() => {
@@ -122,10 +126,11 @@ export function Studio({ source, lyrics, provider, mode }: {
     return () => { cancelAnimationFrame(handle); events.forEach(event => element.removeEventListener(event, reset)) }
   }, [cues, settings.offset, settings.background])
 
-  function toggle() {
+  async function toggle() {
     const element = media.current
     if (!element) return
     if (!element.paused) { element.pause(); return }
+    if (pendingSource.current) return
     if (!analysis.current && typeof AudioContext !== 'undefined') {
       try {
         const context = new AudioContext()
@@ -149,7 +154,27 @@ export function Studio({ source, lyrics, provider, mode }: {
     }
     void analysis.current?.context.resume().catch(() => undefined)
     setStageError('')
-    void element.play().catch(() => setStageError('Playback could not start. Check the media format.'))
+    const controller = new AbortController()
+    pendingSource.current = controller
+    try {
+      if (source.resolveUrl && (!element.getAttribute('src') || element.error)) {
+        setBusy(true)
+        const url = await source.resolveUrl(controller.signal)
+        if (controller.signal.aborted) return
+        element.src = url
+      }
+      await element.play()
+    } catch (error) {
+      if (controller.signal.aborted) return
+      setBusy(false)
+      if (element.error && source.resolveUrl) element.removeAttribute('src')
+      const blocked = error instanceof DOMException && error.name === 'NotAllowedError'
+      setStageError(blocked ? 'Press Play again to start playback.' : source.credit
+        ? source.credit + ' could not play this track. Press Play to retry.'
+        : 'Playback could not start. Check the media format.')
+    } finally {
+      pendingSource.current = null
+    }
   }
 
   function mark() {
@@ -165,6 +190,7 @@ export function Studio({ source, lyrics, provider, mode }: {
 
   const mediaProps = {
     src: source.url, preload: 'metadata' as const,
+    crossOrigin: source.resolveUrl || source.url?.startsWith('https:') ? 'anonymous' as const : undefined,
     ref: (element: HTMLMediaElement | null) => { media.current = element },
     onLoadedMetadata: () => setLength(Number.isFinite(media.current?.duration) ? media.current!.duration : 0),
     onPlaying: () => { setPlaying(true); setBusy(false) },
@@ -173,20 +199,24 @@ export function Studio({ source, lyrics, provider, mode }: {
     onEnded: () => setPlaying(false),
     onError: () => {
       if (source.video) setVideoBroken(true)
-      setStageError(source.url.startsWith('https:')
-        ? 'This URL could not play. Use a direct video file whose host allows cross-origin playback, or import a file.'
-        : 'This media format could not be played.')
+      setBusy(false)
+      setStageError(source.credit ? source.credit + ' could not play this track. Press Play to retry.' :
+        source.url?.startsWith('https:') ? 'This URL could not play. Use a direct media file whose host allows cross-origin playback.'
+          : 'This media format could not be played.')
     },
   }
 
   return <>
     <section className="media-stage local-stage" ref={background} aria-label="Lyric visualizer" data-playing={playing}>
       <VisualField mode={mode}>
-        {(!source.video || videoBroken) && <StageArtwork image={backdrop || source.artwork} />}
-        {source.video && <video {...mediaProps} crossOrigin={source.url.startsWith('https:') ? 'anonymous' : undefined}
-          className="stage-video" hidden={videoBroken} playsInline aria-label="Imported video" />}
+        {(!source.video || !showVideo || videoBroken) && <StageArtwork image={backdrop || source.artwork} />}
+        {source.video && <video {...mediaProps}
+          className="stage-video" hidden={!showVideo || videoBroken} playsInline aria-label="Track video" />}
       </VisualField>
       {!source.video && <audio {...mediaProps} />}
+      {source.credit && !lyrics.cues.length && plainLines.length > 0 && <div className="catalog-words">
+        <p className="catalog-lyrics">{lyrics.plain}</p>
+      </div>}
       <div className={'lyrics-space' + (source.video || backdrop || source.artwork ? ' with-art' : '')}>
         <LyricCanvas cue={cue} index={current} seed={seed} settings={settings} duration={cueLength}
           emphasis={emphasized} playing={playing} energy={settings.background === 'reactive' ? energy : 0}
@@ -194,9 +224,15 @@ export function Studio({ source, lyrics, provider, mode }: {
       </div>
     </section>
     <PlayerDock title={source.title} artist={source.artist} artwork={backdrop || source.artwork} provider={provider}
-      link={source.link} related={source.license && <div className="catalog-links">
-        <span>Free full track</span><a href={source.license} target="_blank" rel="noopener">CC BY 4.0</a>
-      </div>}
+      link={source.link} related={<>
+        {source.license && <div className="catalog-links">
+          <span>Free full track</span><a href={source.license} target="_blank" rel="noopener">CC BY 4.0</a>
+        </div>}
+        {source.credit && source.link && <div className="catalog-links">
+          <a href={source.link} target="_blank" rel="noopener">Source on {source.credit}</a>
+        </div>}
+        {related}
+      </>}
       time={time} duration={length} playing={playing} toggle={toggle} seek={length ? value => {
         if (media.current) { media.current.currentTime = value; setTime(value) }
       } : undefined}
@@ -211,8 +247,12 @@ export function Studio({ source, lyrics, provider, mode }: {
           {[0.5, 0.75, 1, 1.25, 1.5, 2].map(value => <option key={value} value={value}>{value}× speed</option>)}
         </select>,
       }}
-      controls={<button type="button" title="Lyric settings" aria-label="Lyric settings" className="control-icon"
-        onClick={() => overlay.current?.showModal()}><Settings2 size={18} /></button>} />
+      controls={<>
+        {source.video && !videoBroken && <button type="button" className="text-action stage-return"
+          onClick={() => setShowVideo(!showVideo)}>{showVideo ? 'Artwork' : 'Show video'}</button>}
+        <button type="button" title="Lyric settings" aria-label="Lyric settings" className="control-icon"
+          onClick={() => overlay.current?.showModal()}><Settings2 size={18} /></button>
+      </>} />
     <dialog ref={overlay} className="glass stage-modal" aria-label="Lyric settings">
       <div className="modal-title"><h2>Lyric settings</h2><form method="dialog"><button className="control-icon" aria-label="Close"><X size={19} /></button></form></div>
       <SettingsPanel settings={settings} update={setSettings} regenerate={() => setSeed(newSeed())} />
