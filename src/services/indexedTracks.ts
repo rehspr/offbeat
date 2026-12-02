@@ -1,6 +1,5 @@
 import { track } from '../providers/shared'
 import { normalize, similarity } from './discovery'
-import { applePlayer } from '../providers/apple'
 
 const releaseArtwork = 'https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/7b/f0/fe/7bf0fe5b-79fd-61da-06ad-5e52c154e7f7/194690696541_cover.jpg/800x800bb.jpg'
 
@@ -14,7 +13,6 @@ export const needed = youtubeRelease('tm6ugJbYZAc', 'NEEDED', 125)
 const appleNeeded = track('apple', '1597214228', {
   title: needed.title, artist: needed.artist, album: needed.album, duration: 125,
   link: 'https://music.apple.com/us/song/1597214228',
-  embed: applePlayer('1597214228', '1597213915'),
   artwork: releaseArtwork,
 })
 const catalog = [
@@ -27,18 +25,24 @@ const catalog = [
   track('apple', '1597213924', {
     title: '2019', artist: needed.artist, album: needed.album, duration: 140, artwork: releaseArtwork,
     link: 'https://music.apple.com/us/song/1597213924',
-    embed: applePlayer('1597213924', '1597213915'),
   }),
   appleNeeded,
   track('apple', '1597213921', {
     title: 'U.G.K', artist: needed.artist, album: needed.album, duration: 136, artwork: releaseArtwork,
     link: 'https://music.apple.com/us/song/1597213921',
-    embed: applePlayer('1597213921', '1597213915'),
   }),
 ]
 
 export function indexedAppleMatch(selected: ReturnType<typeof track>) {
-  return catalog.find(item => item.provider === 'apple' && item.embed
+  return sameRecording(selected, 'apple')
+}
+
+export function indexedYouTubeMatch(selected: ReturnType<typeof track>) {
+  return sameRecording(selected, 'youtube')
+}
+
+function sameRecording(selected: ReturnType<typeof track>, provider: 'apple' | 'youtube') {
+  return catalog.find(item => item.provider === provider
     && normalize(item.title) === normalize(selected.title) && normalize(item.artist) === normalize(selected.artist)
     && Math.abs((item.duration ?? 0) - (selected.duration ?? 0)) <= 2)
 }

@@ -107,13 +107,12 @@ test('plays and mixes imported media and highlights timed words', async ({ page 
   expect(await audio.evaluate(element => (element as HTMLMediaElement).currentTime)).toBe(paused)
 })
 
-test('focuses search over the official cover and plays from the dock without uploading', async ({ page }) => {
+test('focuses search over the official cover and links to the full video without an embed', async ({ page }) => {
   await page.route('https://lrclib.net/api/v2/search?**', route => route.fulfill({
     json: [{ id: 2656696, trackName: 'NEEDED', artistName: 'LUCKI & F1LTHY', albumName: 'WAKE UP LUCKI', duration: 125,
       instrumental: false, hasSyncedLyrics: true, hasPlainLyrics: true }],
     headers: { 'access-control-allow-origin': '*' },
   }))
-  await page.route('https://embed.music.apple.com/**', route => route.fulfill({ body: 'Official audio widget' }))
   await page.goto('./')
   const art = page.locator('.art-cover')
   await expect(art).toHaveAttribute('src', /mzstatic\.com.*194690696541_cover/)
@@ -131,12 +130,9 @@ test('focuses search over the official cover and plays from the dock without upl
   await expect.poll(glow).toBe('0')
   await expect(page.getByText('Timed lyrics found')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Lyrics on Apple Music' })).toHaveAttribute('href', /1597214228/)
-  await page.getByRole('button', { name: 'Play', exact: true }).click()
-  await expect(page.locator('.player-dock iframe')).toHaveAttribute('src', /embed\.music\.apple\.com.*1597214228/)
-  await expect(page.locator('.media-stage iframe')).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Watch on YouTube' })).toHaveAttribute('href', /youtube\.com\/watch\?v=tm6ugJbYZAc/)
+  await expect(page.locator('iframe')).toHaveCount(0)
   await expect(page.getByRole('dialog', { name: 'Import local media' })).toBeHidden()
-  await page.getByRole('button', { name: 'Close provider player' }).click()
-  await expect(page.locator('.player-dock iframe')).toHaveCount(0)
 })
 
 test('looks up lyrics when a song from the public Apple catalog is selected', async ({ page }) => {
@@ -157,7 +153,6 @@ test('looks up lyrics when a song from the public Apple catalog is selected', as
       instrumental: false, hasSyncedLyrics: true, hasPlainLyrics: true }],
     headers: { 'access-control-allow-origin': '*' },
   }))
-  await page.route('https://embed.music.apple.com/**', route => route.fulfill({ body: 'Official audio widget' }))
   await page.goto('./')
   await page.getByRole('combobox', { name: 'Music provider' }).selectOption('apple')
   await page.getByRole('searchbox').fill('Test recording Test artist')
@@ -169,8 +164,27 @@ test('looks up lyrics when a song from the public Apple catalog is selected', as
   await result
   await expect(page.getByText('Timed lyrics found')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Lyrics on Apple Music' })).toHaveAttribute('href', /i=122/)
+  await expect(page.getByRole('link', { name: 'Open on Apple Music' })).toHaveAttribute('href', /i=122/)
+  await expect(page.locator('iframe')).toHaveCount(0)
+})
+
+test('plays entire licensed tracks in the native dock without uploads or embeds', async ({ page }) => {
+  await page.goto('./')
+  await page.getByRole('button', { name: 'Free full tracks' }).click()
+  await page.getByRole('button', { name: /Cipher/ }).click()
+  await expect(page.getByRole('heading', { name: 'Cipher' })).toBeVisible()
+  const audio = page.locator('audio')
+  await expect.poll(() => audio.evaluate(element => (element as HTMLAudioElement).duration)).toBeGreaterThan(225)
   await page.getByRole('button', { name: 'Play', exact: true }).click()
-  await expect(page.locator('.player-dock iframe')).toHaveAttribute('src', /embed\.music\.apple\.com\/us\/album\/155\?i=122/)
+  await audio.evaluate(element => { (element as HTMLAudioElement).currentTime = 35 })
+  await expect.poll(() => audio.evaluate(element => (element as HTMLAudioElement).currentTime)).toBeGreaterThan(35.08)
+  await expect(page.getByRole('link', { name: 'CC BY 4.0' })).toBeVisible()
+  await page.getByRole('searchbox').fill('Carefree')
+  await page.getByRole('list', { name: 'Free full tracks' }).getByRole('button', { name: /Carefree/ }).click()
+  await expect(page.getByRole('heading', { name: 'Carefree' })).toBeVisible()
+  await expect.poll(() => audio.evaluate(element => (element as HTMLAudioElement).duration)).toBeGreaterThan(200)
+  await expect(page.getByRole('dialog', { name: 'Import local media' })).toBeHidden()
+  await expect(page.locator('iframe')).toHaveCount(0)
 })
 
 test('renders a native viewport-filling video, timed lyrics, and both 3D modes', async ({ page }) => {

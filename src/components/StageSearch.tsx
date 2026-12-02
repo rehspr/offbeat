@@ -5,6 +5,7 @@ import { connectSpotify } from '../providers/spotify'
 import { providerNames, type ProviderId, type Track } from '../providers/shared'
 import { rank } from '../services/discovery'
 import { searchIndex } from '../services/indexedTracks'
+import { findFreeTracks, type FreeTrack } from '../services/freeLibrary'
 
 export type ProviderChoice = ProviderId | 'all'
 const searchKey = 'offbeat:last-search'
@@ -12,8 +13,9 @@ function savedQuery() {
   try { return sessionStorage.getItem(searchKey) ?? '' } catch { return '' }
 }
 
-export function StageSearch({ provider, connected, message, onSelect }: {
+export function StageSearch({ provider, connected, message, onSelect, onSelectFree }: {
   provider: ProviderChoice; connected: boolean; message: string; onSelect: (track: Track) => void
+  onSelectFree: (track: FreeTrack) => void
 }) {
   const [query, setQuery] = useState(savedQuery)
   const [open, setOpen] = useState(false)
@@ -29,6 +31,7 @@ export function StageSearch({ provider, connected, message, onSelect }: {
   const results = rank(query.trim(), [...indexed, ...(remote?.tracks ?? [])].filter((item, index, items) =>
     items.findIndex(other => other.provider === item.provider && other.externalId === item.externalId) === index)).slice(0, 12)
   const pending = open && canSearch && query.trim().length >= 2 && !remote
+  const free = provider === 'all' ? findFreeTracks(query) : []
 
   useEffect(() => {
     if (!open || query.trim().length < 2 || !canSearch) return
@@ -59,10 +62,11 @@ export function StageSearch({ provider, connected, message, onSelect }: {
     try { sessionStorage.setItem(searchKey, value) } catch { /* Search still works without storage. */ }
   }
 
-  function choose(item: Track) {
+  function choose(item: Track | FreeTrack) {
     setOpen(false)
     input.current?.blur()
-    onSelect(item)
+    if ('provider' in item) onSelect(item)
+    else onSelectFree(item)
   }
 
   return <div className="stage-search" ref={shell} data-expanded={open} onBlur={event => {
@@ -72,14 +76,15 @@ export function StageSearch({ provider, connected, message, onSelect }: {
   }}>
     <form className="glass spotlight" role="search" onSubmit={event => {
       event.preventDefault()
-      if (open && results[0]) choose(results[0])
+      const first = free[0] ?? results[0]
+      if (open && first) choose(first)
       else setOpen(true)
     }}>
       <Search size={19} aria-hidden="true" />
       <input ref={input} type="search" aria-label="Search music" aria-controls="song-results" aria-expanded={open}
         placeholder="Search for a song or artist" value={query} onFocus={() => setOpen(true)}
         onChange={event => change(event.target.value)} onKeyDown={event => {
-          if (event.key === 'ArrowDown' && results.length) {
+          if (event.key === 'ArrowDown' && (results.length || free.length)) {
             event.preventDefault()
             shell.current?.querySelector<HTMLButtonElement>('.song-result')?.focus()
           }
@@ -87,6 +92,13 @@ export function StageSearch({ provider, connected, message, onSelect }: {
       {query && <button type="button" className="clear-search" aria-label="Clear search" onClick={() => { change(''); input.current?.focus() }}><X size={17} /></button>}
     </form>
     <div id="song-results" className="glass song-results" inert={!open} aria-hidden={!open}>
+      {free.length > 0 && <ul aria-label="Free full tracks">{free.map(item => <li key={item.id}>
+        <button type="button" className="song-result" onClick={() => choose(item)}>
+          <span className="result-cover"><Disc3 size={18} /></span>
+          <span><strong>{item.title}</strong><small>{item.artist}</small></span>
+          <span className="search-source">Free full track</span><Play size={15} aria-hidden="true" />
+        </button>
+      </li>)}</ul>}
       {results.length > 0 && <ul aria-label="Tracks">{results.map(item => <li key={item.provider + ':' + item.externalId}>
         <button type="button" className="song-result" onClick={() => choose(item)}>
           <span className="result-cover">{item.artwork ? <img src={item.artwork} alt="" loading="lazy" /> : <Disc3 size={18} />}</span>
@@ -97,7 +109,7 @@ export function StageSearch({ provider, connected, message, onSelect }: {
       <div className="search-feedback" role="status">
         {pending && <p>Searching {active ? providerNames[active.id] : 'providers'}…</p>}
         {remote?.error && <p>{remote.error}</p>}
-        {!pending && !results.length && <p>{canSearch ? query.trim().length >= 2 ? 'No tracks found.' : 'Type a song or artist to search.' : active?.requirements ?? 'Set up a provider to search beyond the built-in tracks.'}</p>}
+        {!pending && !results.length && !free.length && <p>{canSearch ? query.trim().length >= 2 ? 'No tracks found.' : 'Type a song or artist to search.' : active?.requirements ?? 'Set up a provider to search beyond the built-in tracks.'}</p>}
         {provider === 'spotify' && active?.capabilities.auth && !connected &&
           <button type="button" className="text-action" onClick={() => void connectSpotify().catch(() => setAuthError('Spotify could not connect.'))}>Connect Spotify</button>}
         {(message || authError) && <p>{authError || message}</p>}

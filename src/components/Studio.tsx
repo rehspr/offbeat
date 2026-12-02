@@ -8,7 +8,9 @@ import { clock, PlayerDock } from './PlayerDock'
 import { StageArtwork } from './StageArtwork'
 import { VisualField, type MotionMode } from './VisualField'
 
-export interface MediaSource { url: string; title: string; artist: string; video?: boolean; local?: boolean; artwork?: string }
+export interface MediaSource {
+  url: string; title: string; artist: string; video?: boolean; local?: boolean; artwork?: string; link?: string; license?: string
+}
 const filters = [
   { label: 'Bass', kind: 'lowshelf', frequency: 80, display: '80 Hz' },
   { label: 'Low mids', kind: 'peaking', frequency: 250, display: '250 Hz' },
@@ -192,6 +194,9 @@ export function Studio({ source, lyrics, provider, mode }: {
       </div>
     </section>
     <PlayerDock title={source.title} artist={source.artist} artwork={backdrop || source.artwork} provider={provider}
+      link={source.link} related={source.license && <div className="catalog-links">
+        <span>Free full track</span><a href={source.license} target="_blank" rel="noopener">CC BY 4.0</a>
+      </div>}
       time={time} duration={length} playing={playing} toggle={toggle} seek={length ? value => {
         if (media.current) { media.current.currentTime = value; setTime(value) }
       } : undefined}

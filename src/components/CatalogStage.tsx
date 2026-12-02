@@ -1,33 +1,28 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { ExternalLink, Text, X } from 'lucide-react'
-import { applePlayer } from '../providers/apple'
-import { providerNames, safeUrl, type Track } from '../providers/shared'
+import { ExternalLink, Text } from 'lucide-react'
+import { providerNames, type Track } from '../providers/shared'
 import { findLyricRecord, loadLyricRecord, lyricsEnabled } from '../services/discovery'
-import { indexedAppleMatch } from '../services/indexedTracks'
+import { indexedAppleMatch, indexedYouTubeMatch } from '../services/indexedTracks'
+import { freeTracks, type FreeTrack } from '../services/freeLibrary'
 import { parseLyrics } from '../engine/lyrics'
-import { PlayerDock } from './PlayerDock'
+import { clock, PlayerDock } from './PlayerDock'
 import { StageArtwork } from './StageArtwork'
 import { VisualField, type MotionMode } from './VisualField'
 
-function playback(track: Track) {
-  if (track.provider === 'apple') return safeUrl(track.embed ?? applePlayer(track.externalId), ['embed.music.apple.com'])
-  if (track.provider === 'spotify' && /^[a-zA-Z0-9]{22}$/.test(track.externalId)) {
-    return 'https://open.spotify.com/embed/track/' + track.externalId
-  }
-  if (track.provider === 'soundcloud') return safeUrl(track.embed, ['w.soundcloud.com'])
-}
-
 type LyricLookup = Awaited<ReturnType<typeof findLyricRecord>>
 
-export function CatalogStage({ track, provider, mode }: { track: Track; provider: ReactNode; mode: MotionMode }) {
-  const [playerOpen, setPlayerOpen] = useState(false)
+export function CatalogStage({ track, provider, mode, onSelectFree }: {
+  track: Track; provider: ReactNode; mode: MotionMode; onSelectFree: (track: FreeTrack) => void
+}) {
+  const [showFree, setShowFree] = useState(false)
   const [read, setRead] = useState(lyricsEnabled)
   const [match, setMatch] = useState<LyricLookup>()
   const [words, setWords] = useState<Awaited<ReturnType<typeof loadLyricRecord>>>()
   const [status, setStatus] = useState('Finding lyrics…')
   const apple = indexedAppleMatch(track)
-  const source = playback(track) ? track : apple
-  const embed = source && playback(source)
+  const video = indexedYouTubeMatch(track) ?? (track.provider === 'youtube' ? track : undefined)
+  const providerUrl = video?.link ?? track.link
+  const providerName = video ? 'YouTube' : providerNames[track.provider]
   const appleLyrics = track.provider === 'apple' ? track.link : apple?.link
   const link = appleLyrics ?? (match && 'https://lrclib.net/api/get/' + match.row.id)
   const lyricLabel = appleLyrics ? 'Lyrics on Apple Music' : 'Open LRCLIB record'
@@ -58,19 +53,15 @@ export function CatalogStage({ track, provider, mode }: { track: Track; provider
     return () => controller.abort()
   }, [track])
 
-  const panel = playerOpen && embed && source ? <div className="catalog-player">
-    <div className="catalog-player-bar">
-      <span>{providerNames[source.provider]}</span>
-      {source.provider === 'apple' && <small>30-sec preview · sign in for full playback</small>}
-      <button className="control-icon" type="button" aria-label="Close provider player" title="Close provider player" onClick={() => setPlayerOpen(false)}>
-        <X size={17} />
-      </button>
-    </div>
-    <iframe title={providerNames[source.provider] + ' player for ' + track.title} src={embed}
-      className={'catalog-frame catalog-frame-' + source.provider}
-      allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
-      referrerPolicy="strict-origin-when-cross-origin" allowFullScreen />
-  </div> : undefined
+  const panel = <div className="catalog-actions">
+    {providerUrl && <a href={providerUrl} target="_blank" rel="noopener" className="pill-action">
+      {video ? 'Watch on YouTube' : 'Open on ' + providerName} <ExternalLink size={14} aria-hidden="true" />
+    </a>}
+    <button type="button" className="text-action" aria-expanded={showFree} onClick={() => setShowFree(!showFree)}>Free full tracks</button>
+    {showFree && <ul className="free-track-list" aria-label="Free full tracks">{freeTracks.map(item => <li key={item.id}>
+      <button type="button" onClick={() => onSelectFree(item)}><strong>{item.title}</strong><span>{clock(item.seconds)}</span></button>
+    </li>)}</ul>}
+  </div>
 
   return <>
     <section className="media-stage catalog-stage" aria-label="Track visuals">
@@ -82,8 +73,7 @@ export function CatalogStage({ track, provider, mode }: { track: Track; provider
     </section>
     <PlayerDock title={track.title} artist={track.artist} artwork={track.artwork} provider={provider}
       time={0} duration={track.duration ?? 0} playing={false} link={track.link}
-      toggle={embed ? () => setPlayerOpen(true) : track.link ? () => window.open(track.link, '_blank', 'noopener') : undefined}
-      panel={panel} mixer={{ message: 'Use the music provider’s audio controls for streamed tracks.' }}
+      panel={panel} mixer={{ message: 'EQ is available for tracks that play directly in Offbeat.' }}
       related={<div className="catalog-links" aria-live="polite">
         <span>{status}</span>
         {link && <a href={link} target="_blank" rel="noopener">{lyricLabel} <ExternalLink size={12} aria-hidden="true" /></a>}

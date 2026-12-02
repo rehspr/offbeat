@@ -10,6 +10,7 @@ import { providerNames, safeUrl, type Track } from './providers/shared'
 import { finishSpotifyAuth } from './providers/spotify'
 import { needed } from './services/indexedTracks'
 import { findLyrics, lyricsEnabled } from './services/discovery'
+import type { FreeTrack } from './services/freeLibrary'
 
 type Selection = { kind: 'catalog'; track: Track } | { kind: 'local'; source: MediaSource; lyrics: Lyrics }
 const originalDemo: Selection = {
@@ -52,6 +53,12 @@ export default function App() {
     setChoice(previous => ({ current, version: previous.version + 1 }))
   }
 
+  function selectFree(track: FreeTrack) {
+    select({ kind: 'local', source: {
+      title: track.title, artist: track.artist, url: track.url, link: track.page, license: track.license,
+    }, lyrics: parseLyrics('[Instrumental]') })
+  }
+
   function openImport() {
     setMessage('')
     setUseTrack(false)
@@ -77,7 +84,7 @@ export default function App() {
     <header className="stage-header">
       <button type="button" className="wordmark" aria-label="Offbeat featured track" onClick={() => select(featured)}><AudioLines size={24} /> offbeat</button>
       <StageSearch provider={provider} connected={connected} message={authMessage}
-        onSelect={track => select({ kind: 'catalog', track })} />
+        onSelect={track => select({ kind: 'catalog', track })} onSelectFree={selectFree} />
       <div className="glass top-actions">
         <button type="button" className="control-icon motion-toggle" aria-label="3D pointer view" aria-pressed={mode === 'pointer'}
           title="Tilt artwork or video with your pointer" onClick={() => setMode(mode === 'pointer' ? 'off' : 'pointer')}>3D</button>
@@ -89,7 +96,7 @@ export default function App() {
         </button>
       </div>
     </header>
-    {selected.kind === 'catalog' ? <CatalogStage key={choice.version} track={selected.track} provider={picker} mode={mode} />
+    {selected.kind === 'catalog' ? <CatalogStage key={choice.version} track={selected.track} provider={picker} mode={mode} onSelectFree={selectFree} />
       : <Studio key={choice.version} source={selected.source} lyrics={selected.lyrics} provider={picker} mode={mode} />}
     {message && <p className="app-status" role="status">{message}</p>}
     <dialog className="glass stage-modal" aria-label="Import local media" ref={imports}>

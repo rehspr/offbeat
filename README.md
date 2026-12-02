@@ -1,6 +1,6 @@
 # Offbeat
 
-Offbeat is a single-page music player and kinetic typography studio. **NEEDED** by LUCKI & F1LTHY opens with its official *WAKE UP LUCKI* cover. Select **Play** to open the official Apple Music controls in the bottom dock. Search dims the stage, keeps your query after selection, and uses the provider dropdown to filter the results.
+Offbeat is a single-page music player and kinetic typography studio. **NEEDED** by LUCKI & F1LTHY opens with its official *WAKE UP LUCKI* cover and a link to the official YouTube video. Choose **Free full tracks** for songs that play in Offbeat's own dock. Search dims the stage, keeps your query after selection, and uses the provider dropdown to filter the results.
 
 [Open Offbeat](https://rehspr.github.io/offbeat/)
 
@@ -28,11 +28,13 @@ The default path is `/offbeat/` in development and production. Set `OFFBEAT_BASE
 | Provider | Implemented | Configuration |
 | --- | --- | --- |
 | Spotify | Catalog search, track links and ISRC queries | Register `https://rehspr.github.io/offbeat/` exactly as a redirect, set `VITE_SPOTIFY_CLIENT_ID`, and connect an eligible Spotify account using PKCE |
-| Apple Music | Public catalog search, official players, and track URLs | Public search works without credentials. Set `VITE_APPLE_TOKEN_URL` to an HTTPS developer-token endpoint for the full catalog API, ISRC queries, and release UPC lookup. |
+| Apple Music | Public catalog search and track URLs | Public search works without credentials. Set `VITE_APPLE_TOKEN_URL` to an HTTPS developer-token endpoint for the full catalog API, ISRC queries, and release UPC lookup. |
 | YouTube Music | Music-related YouTube search, artwork and provider links | Set a public referrer-restricted `VITE_YOUTUBE_API_KEY` with YouTube Data API access |
 | SoundCloud | Search, track-link resolution and artwork | An HTTPS SoundCloud search endpoint via `VITE_SOUNDCLOUD_SEARCH_URL`. See the optional integration below. |
 
-The starter index and public Apple catalog work without provider credentials. Apple Music, Spotify, and eligible SoundCloud recordings have a player in the bottom dock. Apple Music offers a 30-second preview and full playback for signed-in subscribers. For YouTube-only recordings, the Play button opens the official provider page.
+The starter index and public Apple catalog work without provider credentials. Provider selections link to the official service for playback. The supported services set their own account, playback, and regional requirements. For matching tracks in the starter index, Offbeat links to the verified official YouTube video when available.
+
+**Free full tracks** plays the complete recordings of **Cipher** and **Carefree** by Kevin MacLeod through Offbeat's player. They're also searchable by title under **All providers**. The files are re-encoded full-length MP3s published with attribution. [Music credits](public/free/CREDITS.md)
 
 ## Lyrics and visualization
 
