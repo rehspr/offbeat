@@ -1,20 +1,22 @@
 import { useEffect, useRef, useState } from 'react'
-import { AudioLines, ChevronDown, Maximize, Minimize, Upload, X } from 'lucide-react'
+import { AudioLines, ChevronDown, Maximize, Minimize, Shuffle, Upload, X } from 'lucide-react'
 import { CatalogStage } from './components/CatalogStage'
 import { StageSearch, type ProviderChoice } from './components/StageSearch'
 import { Studio, type MediaSource } from './components/Studio'
+import type { MotionMode } from './components/VisualField'
 import { demoArtist, demoLyrics, demoTitle } from './engine/demo'
 import { parseLyrics, type Lyrics } from './engine/lyrics'
-import { providerNames, type Track } from './providers/shared'
+import { providerNames, safeUrl, type Track } from './providers/shared'
 import { finishSpotifyAuth } from './providers/spotify'
 import { needed } from './services/indexedTracks'
+import { findLyrics, lyricsEnabled } from './services/discovery'
 
-type Selection = { kind: 'catalog'; track: Track; open: boolean } | { kind: 'local'; source: MediaSource; lyrics: Lyrics }
+type Selection = { kind: 'catalog'; track: Track } | { kind: 'local'; source: MediaSource; lyrics: Lyrics }
 const originalDemo: Selection = {
   kind: 'local', source: { title: demoTitle, artist: demoArtist, url: import.meta.env.BASE_URL + 'demo/signal-noise.wav' },
   lyrics: parseLyrics(demoLyrics),
 }
-const featured: Selection = { kind: 'catalog', track: needed, open: false }
+const featured: Selection = { kind: 'catalog', track: needed }
 const providerChoices = ['all', 'youtube', 'spotify', 'apple', 'soundcloud'] as const
 
 export default function App() {
@@ -25,11 +27,13 @@ export default function App() {
   const [connected, setConnected] = useState(false)
   const [authMessage, setAuthMessage] = useState('')
   const [message, setMessage] = useState('')
-  const [importing, setImporting] = useState(false)
+  const [useTrack, setUseTrack] = useState(false)
+  const [mode, setMode] = useState<MotionMode>('off')
   const [full, setFull] = useState(false)
   const scene = useRef<HTMLElement>(null)
   const imports = useRef<HTMLDialogElement>(null)
   const selected = choice.current
+  const catalogTrack = selected.kind === 'catalog' ? selected.track : undefined
   const objectUrl = selected.kind === 'local' && selected.source.local ? selected.source.url : undefined
 
   useEffect(() => {
@@ -48,6 +52,12 @@ export default function App() {
     setChoice(previous => ({ current, version: previous.version + 1 }))
   }
 
+  function openImport(useCurrent: boolean) {
+    setMessage('')
+    setUseTrack(useCurrent)
+    imports.current?.showModal()
+  }
+
   async function fullscreen() {
     try {
       if (document.fullscreenElement) await document.exitFullscreen()
@@ -63,26 +73,26 @@ export default function App() {
     <ChevronDown size={15} aria-hidden="true" />
   </label>
 
-  return <main className="stage-shell" ref={scene}>
+  return <main className="stage-shell" ref={scene} data-view-motion={mode}>
     <header className="stage-header">
       <button type="button" className="wordmark" aria-label="Offbeat featured track" onClick={() => select(featured)}><AudioLines size={24} /> offbeat</button>
       <StageSearch provider={provider} connected={connected} message={authMessage}
-        onSelect={track => select({ kind: 'catalog', track, open: true })} />
+        onSelect={track => select({ kind: 'catalog', track })} />
       <div className="glass top-actions">
-        <button type="button" className="control-icon" title="Import local media" aria-label="Import local media" onClick={() => {
-          setMessage('')
-          imports.current?.showModal()
-          setImporting(true)
-        }}><Upload size={18} /></button>
+        <button type="button" className="control-icon motion-toggle" aria-label="3D pointer view" aria-pressed={mode === 'pointer'}
+          title="Tilt artwork or video with your pointer" onClick={() => setMode(mode === 'pointer' ? 'off' : 'pointer')}>3D</button>
+        <button type="button" className="control-icon" aria-label="Randomize 3D view" aria-pressed={mode === 'random'}
+          title="Drift between random angles" onClick={() => setMode(mode === 'random' ? 'off' : 'random')}><Shuffle size={18} /></button>
+        <button type="button" className="control-icon" title="Import local media" aria-label="Import local media" onClick={() => openImport(false)}><Upload size={18} /></button>
         <button type="button" className="control-icon" title={full ? 'Exit fullscreen' : 'Fullscreen'} aria-label={full ? 'Exit fullscreen' : 'Fullscreen'} onClick={() => void fullscreen()}>
           {full ? <Minimize size={18} /> : <Maximize size={18} />}
         </button>
       </div>
     </header>
-    {selected.kind === 'catalog' ? <CatalogStage key={choice.version} track={selected.track} provider={picker} openOnSelect={selected.open} obscured={importing} />
-      : <Studio key={choice.version} source={selected.source} lyrics={selected.lyrics} provider={picker} />}
+    {selected.kind === 'catalog' ? <CatalogStage key={choice.version} track={selected.track} provider={picker} mode={mode} importTrack={() => openImport(true)} />
+      : <Studio key={choice.version} source={selected.source} lyrics={selected.lyrics} provider={picker} mode={mode} />}
     {message && <p className="app-status" role="status">{message}</p>}
-    <dialog className="glass stage-modal" aria-label="Import local media" ref={imports} onClose={() => setImporting(false)}>
+    <dialog className="glass stage-modal" aria-label="Import local media" ref={imports}>
       <div className="modal-title"><h2>Import local media</h2><form method="dialog"><button className="control-icon" aria-label="Close"><X size={19} /></button></form></div>
       <form className="import-form" onSubmit={async event => {
         event.preventDefault()
@@ -90,17 +100,33 @@ export default function App() {
         const form = new FormData(event.currentTarget)
         const song = form.get('media')
         const words = form.get('lyrics')
-        if (!(song instanceof File) || !song.size) { setMessage('Choose an audio or video file.'); return }
+        const file = song instanceof File && song.size ? song : undefined
+        const address = String(form.get('videoUrl') ?? '').trim()
+        const remote = safeUrl(address)
+        if (!file && !remote) { setMessage('Choose an audio or video file, or enter a direct HTTPS video URL.'); return }
         try {
-          const text = words instanceof File && words.size ? await words.text() : String(form.get('paste') ?? '')
+          let text = words instanceof File && words.size ? await words.text() : String(form.get('paste') ?? '')
+          const matched = useTrack ? catalogTrack : undefined
+          if (!text.trim() && matched && lyricsEnabled) {
+            const found = await findLyrics(matched, new AbortController().signal).catch(() => undefined)
+            text = found?.row.syncedLyrics ?? found?.row.plainLyrics ?? ''
+          }
           const lyrics = parseLyrics(text)
-          const source: MediaSource = { local: true, url: URL.createObjectURL(song), title: song.name.replace(/\.[^.]+$/, ''),
-            artist: 'Local media', video: song.type.startsWith('video/') || /\.(mp4|m4v|webm|ogv|mov)$/i.test(song.name) }
+          const source: MediaSource = {
+            local: Boolean(file), url: file ? URL.createObjectURL(file) : remote!,
+            title: matched?.title ?? (file ? file.name.replace(/\.[^.]+$/, '') : 'Linked video'),
+            artist: matched?.artist ?? (file ? 'Local media' : 'Direct video'),
+            video: !file || file.type.startsWith('video/') || /\.(mp4|m4v|webm|ogv|mov)$/i.test(file.name),
+            artwork: matched?.artwork,
+          }
           imports.current?.close()
           select({ kind: 'local', source, lyrics })
         } catch (error) { setMessage(error instanceof Error ? error.message : 'These lyrics could not be read.') }
       }}>
-        <label className="file-label">Audio or video<input name="media" type="file" accept="audio/*,video/*,.m4a,.flac" required /></label>
+        <label className="file-label">Audio or video<input name="media" type="file" accept="audio/*,video/*,.m4a,.flac" /></label>
+        <label className="file-label">Or a direct video URL<input name="videoUrl" type="url" placeholder="https://…/video.mp4" /></label>
+        {catalogTrack && <label className="track-details-check"><input type="checkbox" checked={useTrack}
+          onChange={event => setUseTrack(event.target.checked)} /> Use the title and cover for {catalogTrack.title}</label>}
         <label className="file-label">Lyrics file (optional)<input name="lyrics" type="file" accept=".lrc,.elrc,.ttml,.xml,.txt,text/plain" /></label>
         <label className="file-label">Or paste lyrics<textarea name="paste" rows={3} placeholder="[00:00.00] Your first lyric line" /></label>
         {message && <p role="alert">{message}</p>}

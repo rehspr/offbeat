@@ -51,9 +51,19 @@ for (const viewport of sizes) {
 }
 
 test('plays and mixes imported media and highlights timed words', async ({ page }) => {
+  await page.addInitScript(() => {
+    const create = AudioContext.prototype.createBiquadFilter
+    const bands: BiquadFilterNode[] = []
+    Object.defineProperty(window, 'offbeatBands', { value: bands })
+    AudioContext.prototype.createBiquadFilter = function () {
+      const band = create.call(this)
+      bands.push(band)
+      return band
+    }
+  })
   await page.goto('./')
   await page.getByRole('button', { name: 'Import local media' }).click()
-  await page.getByLabel('Audio or video').setInputFiles(join(process.cwd(), 'public', 'demo', 'signal-noise.wav'))
+  await page.getByLabel('Audio or video', { exact: true }).setInputFiles(join(process.cwd(), 'public', 'demo', 'signal-noise.wav'))
   await page.getByLabel('Or paste lyrics').fill('<tt xmlns="http://www.w3.org/ns/ttml"><body><div><p begin="0s" end="4s"><span begin="0s">Original</span> <span begin="2s">test phrase.</span></p></div></body></tt>')
   await page.getByRole('button', { name: 'Load local media' }).click()
   const phrase = page.locator('.lyric-phrase')
@@ -64,14 +74,32 @@ test('plays and mixes imported media and highlights timed words', async ({ page 
   await page.getByRole('button', { name: 'Play', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible()
   await expect.poll(() => audio.evaluate(element => (element as HTMLMediaElement).currentTime)).toBeGreaterThan(2.33)
-  await page.getByRole('button', { name: 'Pause', exact: true }).click()
-  const paused = await audio.evaluate(element => (element as HTMLMediaElement).currentTime)
   await page.getByRole('button', { name: 'EQ' }).click()
+  const spectrum = page.getByRole('img', { name: 'Live audio spectrum' })
+  await expect.poll(() => spectrum.evaluate(element => {
+    const canvas = element as HTMLCanvasElement
+    const pixels = canvas.getContext('2d')?.getImageData(0, 0, canvas.width, canvas.height / 2).data
+    return pixels?.some(value => value > 0)
+  })).toBe(true)
   await page.getByRole('slider', { name: 'Bass' }).focus()
   await page.keyboard.press('ArrowRight')
   await expect(page.getByText('+1 dB', { exact: true })).toBeVisible()
+  const bassGain = () => page.evaluate(() => {
+    const bands: BiquadFilterNode[] = Reflect.get(window, 'offbeatBands')
+    return bands[0].gain.value
+  })
+  await expect.poll(bassGain).toBeCloseTo(1, 1)
+  await page.getByRole('button', { name: 'On', exact: true }).click()
+  await expect.poll(bassGain).toBeCloseTo(0, 1)
+  await expect(page.getByRole('slider', { name: 'Bass' })).toBeDisabled()
+  await page.getByRole('button', { name: 'Bypassed' }).click()
+  await expect.poll(bassGain).toBeCloseTo(1, 1)
+  await page.getByRole('button', { name: 'Reset bands' }).click()
+  await expect.poll(bassGain).toBeCloseTo(0, 1)
   await page.keyboard.press('Escape')
   await expect(page.getByRole('button', { name: 'EQ' })).toHaveAttribute('aria-expanded', 'false')
+  await page.getByRole('button', { name: 'Pause', exact: true }).click()
+  const paused = await audio.evaluate(element => (element as HTMLMediaElement).currentTime)
   await page.getByRole('button', { name: 'Lyric settings' }).click()
   const before = await page.locator('.line-position').getAttribute('style')
   await page.getByRole('button', { name: 'Regenerate composition' }).click()
@@ -79,32 +107,70 @@ test('plays and mixes imported media and highlights timed words', async ({ page 
   expect(await audio.evaluate(element => (element as HTMLMediaElement).currentTime)).toBe(paused)
 })
 
-test('falls back to the official preview when the featured video is unavailable', async ({ page }) => {
-  await page.route('https://www.youtube.com/iframe_api', route => route.fulfill({
-    contentType: 'application/javascript',
-    body: `window.YT = { Player: class {
-      constructor(frame, { events }) {
-        setTimeout(() => events.onReady({ target: this }), 0);
-        setTimeout(() => events.onError({ data: 150 }), 20);
-      }
-      setVolume() {}
-      playVideo() {}
-      pauseVideo() {}
-      destroy() {}
-    }};
-    window.onYouTubeIframeAPIReady();`,
-  }))
-  await page.route('https://www.youtube-nocookie.com/embed/**', route => route.fulfill({ body: 'Video player' }))
-  await page.route('https://embed.music.apple.com/**', route => route.fulfill({ body: 'Apple Music preview' }))
+test('focuses search over the official cover and never inserts a provider widget', async ({ page }) => {
   await page.goto('./')
+  const art = page.locator('.art-cover')
+  await expect(art).toHaveAttribute('src', /mzstatic\.com.*194690696541_cover/)
+  await expect(page.getByRole('link', { name: 'Open original track' })).toHaveAttribute('href', /youtube\.com\/watch\?v=tm6ugJbYZAc/)
   const search = page.getByRole('searchbox')
   await search.fill('needed lucki filthy')
+  const dim = () => page.locator('.stage-shell').evaluate(element => getComputedStyle(element, '::after').opacity)
+  const glow = () => page.locator('.spotlight').evaluate(element => getComputedStyle(element, '::after').opacity)
+  await expect.poll(dim).toBe('1')
+  await expect.poll(glow).toBe('1')
   await page.getByRole('button', { name: /NEEDED LUCKI/ }).first().click()
   await expect(search).toHaveValue('needed lucki filthy')
   await expect(search).toHaveAttribute('aria-expanded', 'false')
-  await expect(page.locator('.official-audio iframe')).toHaveAttribute('src', /embed\.music\.apple\.com.*1597214228/)
-  await expect(page.locator('.dock-status')).toContainText('Apple Music preview')
-  await expect(page.locator('.stage-artwork')).toBeAttached()
-  await page.getByRole('button', { name: 'Show artwork' }).click()
-  await expect(page.locator('.official-audio iframe')).toHaveCount(0)
+  await expect.poll(dim).toBe('0')
+  await expect.poll(glow).toBe('0')
+  await page.getByRole('button', { name: 'Load audio or video' }).click()
+  await expect(page.getByRole('checkbox', { name: /Use the title and cover for NEEDED/ })).toBeChecked()
+  await expect(page.locator('iframe')).toHaveCount(0)
+})
+
+test('renders a native viewport-filling video, timed lyrics, and both 3D modes', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 640 })
+  await page.goto('./')
+  const bytes = await page.evaluate(async () => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 160
+    canvas.height = 90
+    const context = canvas.getContext('2d')!
+    context.fillStyle = '#3b739a'
+    context.fillRect(0, 0, 160, 90)
+    const stream = canvas.captureStream(12)
+    const recorder = new MediaRecorder(stream)
+    const data = new Promise<Blob>(resolve => recorder.addEventListener('dataavailable', event => resolve(event.data), { once: true }))
+    const timer = setInterval(() => context.fillRect(0, 0, 80, 45), 45)
+    recorder.start()
+    await new Promise(resolve => setTimeout(resolve, 430))
+    recorder.stop()
+    clearInterval(timer)
+    const blob = await data
+    stream.getTracks().forEach(track => track.stop())
+    return Array.from(new Uint8Array(await blob.arrayBuffer()))
+  })
+  await page.getByRole('button', { name: 'Load audio or video' }).click()
+  await page.getByLabel('Audio or video', { exact: true }).setInputFiles({ name: 'test.webm', mimeType: 'video/webm', buffer: Buffer.from(bytes) })
+  await page.getByLabel('Or paste lyrics').fill('[00:00.00]A timed line over the video')
+  await page.getByRole('button', { name: 'Load local media' }).click()
+  const video = page.locator('video')
+  const plane = page.locator('.visual-plane')
+  await expect(page.locator('.lyric-phrase')).toHaveAttribute('aria-label', 'A timed line over the video')
+  await expect(video).toHaveCSS('object-fit', 'cover')
+  const field = await video.boundingBox()
+  expect(field).toEqual({ x: 0, y: 0, width: 1024, height: 640 })
+  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await expect.poll(() => video.evaluate(element => (element as HTMLVideoElement).currentTime)).toBeGreaterThan(0.05)
+
+  await page.getByRole('button', { name: '3D pointer view' }).click()
+  await page.mouse.move(910, 240)
+  const transform = () => plane.evaluate(element => getComputedStyle(element).transform)
+  await expect.poll(transform).toMatch(/^matrix3d/)
+  await page.getByRole('button', { name: 'Randomize 3D view' }).click()
+  const before = await transform()
+  await expect.poll(transform).not.toBe(before)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect.poll(transform).toBe('none')
+  await expect(page.locator('iframe')).toHaveCount(0)
 })

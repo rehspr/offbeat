@@ -1,13 +1,13 @@
 import { useState } from 'react'
-import { stageArtwork } from '../services/indexedTracks'
 
-export function StageArtwork({ image, label }: { image?: string; label?: string }) {
+export function StageArtwork({ image }: { image?: string }) {
   const [failed, setFailed] = useState('')
-  const art = image && image !== failed ? image : stageArtwork
+  const art = image && image !== failed ? image : undefined
 
   return <div className="stage-artwork" aria-hidden="true">
-    <img className="art-landscape" src={stageArtwork} alt="" />
-    {art !== stageArtwork && <img src={art} className="art-cover" alt="" onError={() => setFailed(art)} />}
-    {label && <span className="stage-type">{label}</span>}
+    {art && <>
+      <img className="art-backdrop" src={art} alt="" />
+      <img className="art-cover" src={art} alt="" onError={() => setFailed(art)} />
+    </>}
   </div>
 }

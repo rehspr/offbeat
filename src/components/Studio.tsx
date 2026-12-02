@@ -6,24 +6,30 @@ import { LyricCanvas } from './LyricCanvas'
 import { SettingsPanel } from './SettingsPanel'
 import { clock, PlayerDock } from './PlayerDock'
 import { StageArtwork } from './StageArtwork'
-import { stageArtwork } from '../services/indexedTracks'
+import { VisualField, type MotionMode } from './VisualField'
 
-export interface MediaSource { url: string; title: string; artist: string; video?: boolean; local?: boolean }
+export interface MediaSource { url: string; title: string; artist: string; video?: boolean; local?: boolean; artwork?: string }
 const filters = [
-  { label: 'Bass', kind: 'lowshelf', frequency: 180 },
-  { label: 'Mids', kind: 'peaking', frequency: 1150 },
-  { label: 'Treble', kind: 'highshelf', frequency: 4400 },
+  { label: 'Bass', kind: 'lowshelf', frequency: 80, display: '80 Hz' },
+  { label: 'Low mids', kind: 'peaking', frequency: 250, display: '250 Hz' },
+  { label: 'Mids', kind: 'peaking', frequency: 1000, display: '1 kHz' },
+  { label: 'High mids', kind: 'peaking', frequency: 3200, display: '3.2 kHz' },
+  { label: 'Treble', kind: 'highshelf', frequency: 8500, display: '8.5 kHz' },
 ] as const
+const flat = () => filters.map(() => 0)
 const newSeed = () => crypto.getRandomValues(new Uint32Array(1))[0]
 const pref = 'offbeat:studio-settings'
 function savedSettings(): Settings {
   try { return { ...defaults, ...JSON.parse(localStorage.getItem(pref) ?? '{}') } }
   catch { return defaults }
 }
-export function Studio({ source, lyrics, provider }: { source: MediaSource; lyrics: Lyrics; provider: ReactNode }) {
+export function Studio({ source, lyrics, provider, mode }: {
+  source: MediaSource; lyrics: Lyrics; provider: ReactNode; mode: MotionMode
+}) {
   const media = useRef<HTMLMediaElement | null>(null)
   const overlay = useRef<HTMLDialogElement>(null)
   const analysis = useRef<{ context: AudioContext; analyser: AnalyserNode; bands: BiquadFilterNode[] } | null>(null)
+  const spectrum = useRef<AnalyserNode>(null)
   const [settings, setSettings] = useState(savedSettings)
   const [seed, setSeed] = useState(newSeed)
   const [time, setTime] = useState(0)
@@ -32,7 +38,9 @@ export function Studio({ source, lyrics, provider }: { source: MediaSource; lyri
   const [busy, setBusy] = useState(false)
   const [rate, setRate] = useState(1)
   const [volume, setVolume] = useState(0.75)
-  const [equalizer, setEqualizer] = useState([0, 0, 0])
+  const [equalizer, setEqualizer] = useState(flat)
+  const [bypass, setBypass] = useState(false)
+  const [videoBroken, setVideoBroken] = useState(false)
   const [stageError, setStageError] = useState('')
   const [backdrop, setBackdrop] = useState<string>()
   const [editor, setEditor] = useState(false)
@@ -59,8 +67,11 @@ export function Studio({ source, lyrics, provider }: { source: MediaSource; lyri
     }
   }, [rate, volume])
   useEffect(() => {
-    analysis.current?.bands.forEach((band, index) => { band.gain.value = equalizer[index] })
-  }, [equalizer])
+    const graph = analysis.current
+    graph?.bands.forEach((band, index) => {
+      band.gain.setTargetAtTime(bypass ? 0 : equalizer[index], graph.context.currentTime, .018)
+    })
+  }, [equalizer, bypass])
   useEffect(() => () => { void analysis.current?.context.close() }, [])
   useEffect(() => () => { if (backdrop) URL.revokeObjectURL(backdrop) }, [backdrop])
 
@@ -117,18 +128,21 @@ export function Studio({ source, lyrics, provider }: { source: MediaSource; lyri
       try {
         const context = new AudioContext()
         const analyser = context.createAnalyser()
-        analyser.fftSize = 256
+        analyser.fftSize = 2048
+        analyser.smoothingTimeConstant = .78
         const bands = filters.map(({ kind, frequency }, index) => {
           const band = context.createBiquadFilter()
           band.type = kind
           band.frequency.value = frequency
-          band.gain.value = equalizer[index]
+          band.Q.value = 1
+          band.gain.value = bypass ? 0 : equalizer[index]
           return band
         })
         let input: AudioNode = context.createMediaElementSource(element)
         for (const band of bands) input = input.connect(band)
         input.connect(analyser).connect(context.destination)
         analysis.current = { context, analyser, bands }
+        spectrum.current = analyser
       } catch { /* Native playback remains available without analysis. */ }
     }
     void analysis.current?.context.resume().catch(() => undefined)
@@ -155,27 +169,37 @@ export function Studio({ source, lyrics, provider }: { source: MediaSource; lyri
     onWaiting: () => { setBusy(true); setPlaying(false) },
     onPause: () => { setPlaying(false); setBusy(false) },
     onEnded: () => setPlaying(false),
-    onError: () => setStageError('This media format could not be played.'),
+    onError: () => {
+      if (source.video) setVideoBroken(true)
+      setStageError(source.url.startsWith('https:')
+        ? 'This URL could not play. Use a direct video file whose host allows cross-origin playback, or import a file.'
+        : 'This media format could not be played.')
+    },
   }
 
   return <>
     <section className="media-stage local-stage" ref={background} aria-label="Lyric visualizer" data-playing={playing}>
-      {!source.video && !backdrop && <StageArtwork />}
-      {source.video ? <video {...mediaProps} playsInline aria-label="Imported video" /> : <audio {...mediaProps} />}
-      <div className={'lyrics-space' + (source.video || backdrop || settings.background !== 'charcoal' ? '' : ' with-art')}>
+      <VisualField mode={mode}>
+        {(!source.video || videoBroken) && <StageArtwork image={backdrop || source.artwork} />}
+        {source.video && <video {...mediaProps} crossOrigin={source.url.startsWith('https:') ? 'anonymous' : undefined}
+          className="stage-video" hidden={videoBroken} playsInline aria-label="Imported video" />}
+      </VisualField>
+      {!source.video && <audio {...mediaProps} />}
+      <div className={'lyrics-space' + (source.video || backdrop || source.artwork ? ' with-art' : '')}>
         <LyricCanvas cue={cue} index={current} seed={seed} settings={settings} duration={cueLength}
           emphasis={emphasized} playing={playing} energy={settings.background === 'reactive' ? energy : 0}
-          media={media} backdrop={backdrop} activeWord={activeWord} />
+          media={media} activeWord={activeWord} />
       </div>
     </section>
-    <PlayerDock title={source.title} artist={source.artist} artwork={backdrop || stageArtwork} provider={provider}
+    <PlayerDock title={source.title} artist={source.artist} artwork={backdrop || source.artwork} provider={provider}
       time={time} duration={length} playing={playing} toggle={toggle} seek={length ? value => {
         if (media.current) { media.current.currentTime = value; setTime(value) }
       } : undefined}
       status={stageError || (busy ? 'Buffering…' : undefined)}
       mixer={{
-        volume, setVolume, bands: filters.map(({ label }, index) => ({
-          label, value: equalizer[index],
+        volume, setVolume, bypass, setBypass, analyser: spectrum, reset: () => setEqualizer(flat()),
+        bands: filters.map(({ label, display }, index) => ({
+          label, frequency: display, value: equalizer[index],
           set: value => setEqualizer(current => current.map((previous, band) => band === index ? value : previous)),
         })),
         extra: <select value={rate} aria-label="Playback speed" onChange={event => setRate(Number(event.target.value))}>

@@ -5,7 +5,7 @@ import { alignWords, type Cue } from '../engine/lyrics'
 
 interface Props {
   cue?: Cue; index: number; seed: number; settings: Settings; duration: number; emphasis: boolean
-  playing: boolean; energy: number; media: RefObject<HTMLMediaElement | null>; backdrop?: string; activeWord: number
+  playing: boolean; energy: number; media: RefObject<HTMLMediaElement | null>; activeWord: number
 }
 const transitions = [
   [{ opacity: 1 }, { opacity: 1 }],
@@ -14,7 +14,7 @@ const transitions = [
   [{ transform: 'translateX(-10px)', opacity: 0 }, { transform: 'translateX(0)', opacity: 1 }],
 ]
 
-export function LyricCanvas({ cue, index, seed, settings, duration, emphasis, playing, energy, media, backdrop, activeWord }: Props) {
+export function LyricCanvas({ cue, index, seed, settings, duration, emphasis, playing, energy, media, activeWord }: Props) {
   const canvas = useRef<HTMLDivElement>(null)
   const phrase = useRef<HTMLDivElement>(null)
   const [dimensions, setDimensions] = useState({ width: 0, height: 0 })
@@ -67,8 +67,7 @@ export function LyricCanvas({ cue, index, seed, settings, duration, emphasis, pl
     return () => { cancelAnimationFrame(frame); entry.cancel(); element?.removeEventListener('seeked', seek) }
   }, [cue, layout, duration, settings, media, playing])
 
-  return <div ref={canvas} className={'lyric-canvas scene-' + settings.background + (settings.color === 'white' ? ' text-white' : '')}
-    style={backdrop ? { backgroundImage: 'linear-gradient(#151412c9,#151412d9), url("' + backdrop + '")', color: '#f7f4ec' } : undefined}>
+  return <div ref={canvas} className={'lyric-canvas scene-' + settings.background + (settings.color === 'white' ? ' text-white' : '')}>
     {layout && <div className="line-position" style={{
       left: layout.x, top: layout.y, width: layout.boxW, minHeight: layout.boxH,
       transform: 'rotate(' + layout.rotation + 'deg)', textAlign: layout.align,
