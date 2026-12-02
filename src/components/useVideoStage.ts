@@ -21,7 +21,7 @@ export function useVideoStage(id: string | undefined, title: string, blocked: bo
     const host = container.current
     if (!active || !id || !host) return
     const url = new URL('https://www.youtube-nocookie.com/embed/' + id)
-    url.search = new URLSearchParams({ origin: location.origin, enablejsapi: '1', playsinline: '1' }).toString()
+    url.search = new URLSearchParams({ origin: location.origin, enablejsapi: '1', playsinline: '1', controls: '0', rel: '0' }).toString()
     const frame = document.createElement('iframe')
     frame.title = title + ' — YouTube video'
     frame.src = url.href
@@ -56,7 +56,15 @@ export function useVideoStage(id: string | undefined, title: string, blocked: bo
       if (total > 0) setDuration(total)
     }
     const timer = window.setInterval(sample, 250)
-    const messageTimer = window.setTimeout(() => { if (!connected && mounted) setStatus('Use the controls on the video to play.') }, 12000)
+    const fail = (message: string) => {
+      if (!mounted) return
+      setOpen(false)
+      setReady(false)
+      setPlaying(false)
+      setStatus(message)
+    }
+    const retryMessage = 'The video controls could not connect. Press Play to retry.'
+    const messageTimer = window.setTimeout(() => { if (!connected) fail(retryMessage) }, 12000)
 
     void loadYouTubePlayer().then(api => {
       if (!mounted) return
@@ -80,15 +88,9 @@ export function useVideoStage(id: string | undefined, title: string, blocked: bo
           sample()
         },
         onAutoplayBlocked: () => { if (mounted) setStatus('Press Play again to start the video.') },
-        onError: ({ data }) => {
-          if (!mounted) return
-          setReady(false)
-          setPlaying(false)
-          setOpen(false)
-          setStatus([100, 101, 150].includes(data) ? 'This video is unavailable for playback on Offbeat.' : 'The video could not start.')
-        },
+        onError: ({ data }) => fail([100, 101, 150].includes(data) ? 'This video is unavailable for playback on Offbeat.' : 'The video could not start.'),
       } })
-    }).catch(() => { if (mounted) setStatus('Use the controls on the video to play.') })
+    }).catch(() => fail(retryMessage))
 
     return () => {
       mounted = false

@@ -239,11 +239,12 @@ input[type=range], input[type=checkbox] { accent-color: #ffe4ed }
 .catalog-actions > button { font-size: .81rem }
 .now-playing .stage-return { padding: 0 6px; font-size: .75rem; white-space: nowrap }
 .youtube-surface {
-  background: #080810; width: min(100%, 1160px, max(355px, (100svh - 302px) * 1.7778)); min-height: 200px;
-  aspect-ratio: 16 / 9; position: relative;
+  position: relative; width: 100%; height: 100%; min-height: 200px; background: #000;
 }
 .youtube-surface iframe { display: block; position: absolute; inset: 0; width: 100%; height: 100%; border: 0 }
-.stage-shell:has(.youtube-surface) { grid-template-rows: auto minmax(220px, 1fr) auto }
+.youtube-surface:fullscreen { width: 100%; height: 100%; min-height: 0 }
+.stage-shell:has(.youtube-surface) { height: 100svh; grid-template-rows: auto minmax(200px, 1fr) auto }
+.catalog-stage:has(.youtube-surface) { width: 100%; padding: 0; }
 .stage-shell:has(.youtube-surface)::after { opacity: 0 }
 .stage-shell:has(.youtube-surface) .song-results {
   position: static; max-height: 0; padding: 0; border-width: 0; overflow: hidden;

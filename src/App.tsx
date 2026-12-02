@@ -45,7 +45,7 @@ export default function App() {
   }, [])
   useEffect(() => () => { if (objectUrl) URL.revokeObjectURL(objectUrl) }, [objectUrl])
   useEffect(() => {
-    const update = () => setFull(document.fullscreenElement === scene.current)
+    const update = () => setFull(Boolean(document.fullscreenElement && scene.current?.contains(document.fullscreenElement)))
     document.addEventListener('fullscreenchange', update)
     return () => document.removeEventListener('fullscreenchange', update)
   }, [])
@@ -70,7 +70,10 @@ export default function App() {
   async function fullscreen() {
     try {
       if (document.fullscreenElement) await document.exitFullscreen()
-      else await scene.current?.requestFullscreen()
+      else {
+        const target = scene.current?.querySelector<HTMLElement>('.youtube-surface') ?? scene.current
+        await target?.requestFullscreen()
+      }
     } catch { setMessage('Fullscreen is unavailable in this browser.') }
   }
 

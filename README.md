@@ -32,7 +32,7 @@ The default path is `/offbeat/` in development and production. Set `OFFBEAT_BASE
 | YouTube Music | Music-related YouTube search, artwork and provider links | Set a public referrer-restricted `VITE_YOUTUBE_API_KEY` with YouTube Data API access |
 | SoundCloud | Search, track-link resolution and artwork | An HTTPS SoundCloud search endpoint via `VITE_SOUNDCLOUD_SEARCH_URL`. See the optional integration below. |
 
-The starter index, public Apple catalog and pasted YouTube links work without provider credentials. The starter recordings use official, matching YouTube videos in the stage. Tracks from provider search need an embeddable YouTube video for in-tab video playback. Paste its YouTube link into search if a match is unavailable. The official video keeps its controls and branding. Search results and other controls stay outside the video surface.
+The starter index, public Apple catalog and pasted YouTube links work without provider credentials. The starter recordings use official, matching YouTube videos in the stage. Tracks from provider search need an embeddable YouTube video for in-tab video playback. Paste its YouTube link into search if a match is unavailable. Offbeat uses YouTube's supported control-free mode for the video stage. YouTube may still show branding or video information. Offbeat's controls sit below the full-width video, and the fullscreen button expands the video alone. Use Escape to return to the dock.
 
 **Free full tracks** plays the complete recordings of **Cipher** and **Carefree** by Kevin MacLeod through Offbeat's player. They're also searchable by title under **All providers**. The files are re-encoded full-length MP3s published with attribution. [Music credits](public/free/CREDITS.md)
 
